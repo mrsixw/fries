@@ -124,7 +124,8 @@ class KnownHours:
 
         ``None`` when the place is not open at ``now``, when it never closes
         (``24/7``), or when no end falls within the search horizon. A change
-        of comment or to ``unknown`` counts as the end of "open".
+        of comment alone does not end it; a change to closed or to
+        ``unknown`` does.
         """
         evaluator = self._evaluator(now)
         if evaluator.status_at(now) is not OpenStatus.OPEN:
