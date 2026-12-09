@@ -5,8 +5,9 @@ CI. Run them yourself, sparingly, with::
 
     FRIES_LIVE=1 uv run pytest -m live
 
-They make one request per client, with the identifying User-Agent, in line with
-the Nominatim and Overpass usage policies.
+They make one request per client with no cache, so do not run them in a loop
+or against the public servers more than you must. They send the identifying
+User-Agent, in line with the Nominatim and Overpass usage policies.
 """
 
 import os

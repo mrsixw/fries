@@ -17,35 +17,15 @@ from fries.osm.nominatim import (
     NominatimUnavailableError,
     Place,
     PlaceNotFoundError,
-    Throttle,
 )
 from tests.conftest import load_fixture
 
 
-class FakeClock:
-    """A clock and sleep pair: sleeping advances the clock instantly."""
-
-    def __init__(self) -> None:
-        self.now = 1000.0
-        self.sleeps: list[float] = []
-
-    def clock(self) -> float:
-        return self.now
-
-    def sleep(self, seconds: float) -> None:
-        self.sleeps.append(seconds)
-        self.now += seconds
-
-
 @pytest.fixture
-def fake_clock() -> FakeClock:
-    return FakeClock()
-
-
-@pytest.fixture
-def client(fake_clock, cache) -> NominatimClient:
-    throttle = Throttle(clock=fake_clock.clock, sleep=fake_clock.sleep)
-    return NominatimClient(cache=cache, throttle=throttle)
+def client(make_throttle, cache) -> NominatimClient:
+    return NominatimClient(
+        cache=cache, throttle=make_throttle(MIN_REQUEST_INTERVAL_SECONDS)
+    )
 
 
 @pytest.fixture
@@ -129,6 +109,57 @@ class TestFailures:
         assert cache.entries == {}
 
 
+class TestMalformedResponses:
+    """Whatever the service sends back, the caller gets a clear error and the
+    cache is left clean."""
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "<html><body>Bad gateway</body></html>",  # not JSON, served with 200
+            "",
+            '{"error": {"code": 400, "message": "Bad request"}}',  # an object
+            '[{"lat": "51.5", "lon": "-0.14"}]',  # no display_name
+            '[{"display_name": "x", "lat": "north", "lon": "-0.14"}]',
+            "[null]",
+            '["SW1A 1AA"]',
+        ],
+    )
+    def test_is_reported_as_unavailable_and_not_cached(self, client, http, cache, body):
+        http.get(NOMINATIM_SEARCH_URL, text=body)
+        with pytest.raises(NominatimUnavailableError, match="unexpected"):
+            client.geocode("SW1A 1AA")
+        assert cache.entries == {}
+
+    def test_the_cache_holds_validated_places_not_the_raw_payload(
+        self, client, http, cache
+    ):
+        # Synthetic response: the extra field must not reach the cache.
+        http.get(
+            NOMINATIM_SEARCH_URL,
+            json=[
+                {
+                    "display_name": "Testville",
+                    "lat": "51.5",
+                    "lon": "-0.14",
+                    "licence": "not for the cache",
+                }
+            ],
+        )
+        client.geocode("Testville")
+        assert list(cache.entries.values()) == [
+            [{"display_name": "Testville", "lat": 51.5, "lon": -0.14}]
+        ]
+
+    def test_an_unusable_cache_entry_is_treated_as_a_miss(self, client, http, cache):
+        http.get(NOMINATIM_SEARCH_URL, json=load_fixture("nominatim_postcode.json"))
+        client.geocode("SW1A 1AA")
+        (key,) = cache.entries
+        cache.entries[key] = [{"unexpected": True}]
+        assert client.geocode("SW1A 1AA").lat == pytest.approx(51.5008343)
+        assert http.call_count == 2
+
+
 class TestCaching:
     def test_second_identical_lookup_is_served_from_the_cache(self, client, http):
         http.get(NOMINATIM_SEARCH_URL, json=load_fixture("nominatim_postcode.json"))
@@ -155,19 +186,24 @@ class TestCaching:
         client.geocode("SW1A 1AA")
         assert list(cache.ttls.values()) == [DEFAULT_CACHE_TTL_SECONDS]
 
-    def test_ttl_is_a_constructor_parameter(self, http, cache, fake_clock):
+    def test_ttl_is_a_constructor_parameter(self, http, cache, make_throttle):
         http.get(NOMINATIM_SEARCH_URL, json=load_fixture("nominatim_postcode.json"))
-        throttle = Throttle(clock=fake_clock.clock, sleep=fake_clock.sleep)
         custom_ttl = 60
         NominatimClient(
-            cache=cache, throttle=throttle, cache_ttl_seconds=custom_ttl
+            cache=cache,
+            throttle=make_throttle(MIN_REQUEST_INTERVAL_SECONDS),
+            cache_ttl_seconds=custom_ttl,
         ).geocode("SW1A 1AA")
         assert list(cache.ttls.values()) == [custom_ttl]
 
-    def test_without_a_cache_every_lookup_goes_to_the_service(self, http, fake_clock):
+    def test_without_a_cache_every_lookup_goes_to_the_service(
+        self, http, make_throttle
+    ):
         http.get(NOMINATIM_SEARCH_URL, json=load_fixture("nominatim_postcode.json"))
-        throttle = Throttle(clock=fake_clock.clock, sleep=fake_clock.sleep)
-        client = NominatimClient(cache=NullCache(), throttle=throttle)
+        client = NominatimClient(
+            cache=NullCache(),
+            throttle=make_throttle(MIN_REQUEST_INTERVAL_SECONDS),
+        )
         client.geocode("SW1A 1AA")
         client.geocode("SW1A 1AA")
         assert http.call_count == 2
