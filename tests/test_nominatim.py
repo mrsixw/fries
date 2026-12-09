@@ -123,6 +123,14 @@ class TestMalformedResponses:
             '[{"display_name": "x", "lat": "north", "lon": "-0.14"}]',
             "[null]",
             '["SW1A 1AA"]',
+            # Non-finite and out-of-range coordinates (synthetic).
+            '[{"display_name": "x", "lat": "nan", "lon": "0"}]',
+            '[{"display_name": "x", "lat": "0", "lon": "inf"}]',
+            '[{"display_name": "x", "lat": 1e999, "lon": 0}]',
+            '[{"display_name": "x", "lat": "90.1", "lon": "0"}]',
+            '[{"display_name": "x", "lat": "-91", "lon": "0"}]',
+            '[{"display_name": "x", "lat": "0", "lon": "180.5"}]',
+            '[{"display_name": "x", "lat": "0", "lon": "-181"}]',
         ],
     )
     def test_is_reported_as_unavailable_and_not_cached(self, client, http, cache, body):
@@ -157,6 +165,22 @@ class TestMalformedResponses:
         (key,) = cache.entries
         cache.entries[key] = [{"unexpected": True}]
         assert client.geocode("SW1A 1AA").lat == pytest.approx(51.5008343)
+        assert http.call_count == 2
+
+
+class TestCacheKey:
+    def test_clients_for_different_endpoints_do_not_share_entries(
+        self, http, cache, make_throttle
+    ):
+        other_url = "https://nominatim.example.test/search"
+        http.get(NOMINATIM_SEARCH_URL, json=load_fixture("nominatim_postcode.json"))
+        http.get(other_url, json=load_fixture("nominatim_no_match.json"))
+        throttle = make_throttle(MIN_REQUEST_INTERVAL_SECONDS)
+        main = NominatimClient(cache=cache, throttle=throttle)
+        other = NominatimClient(cache=cache, throttle=throttle, search_url=other_url)
+        assert main.geocode("SW1A 1AA").lat == pytest.approx(51.5008343)
+        with pytest.raises(PlaceNotFoundError):
+            other.geocode("SW1A 1AA")
         assert http.call_count == 2
 
 

@@ -462,6 +462,23 @@ class TestMalformedResponses:
             '{"elements": [{"id": 1, "lat": 1, "lon": 2}]}',  # no type
             '{"elements": [{"type": "node", "id": 1, "lat": "x", "lon": 2}]}',
             '{"elements": [{"type": "way", "id": 1, "center": {"lat": 1}}]}',
+            # Synthetic: tags that are not an object, and non-string tag values.
+            '{"elements": [{"type": "node", "id": 1, "lat": 1, "lon": 2, '
+            '"tags": null}]}',
+            '{"elements": [{"type": "node", "id": 1, "lat": 1, "lon": 2, '
+            '"tags": []}]}',
+            '{"elements": [{"type": "node", "id": 1, "lat": 1, "lon": 2, '
+            '"tags": {"name": 5}}]}',
+            '{"elements": [{"type": "node", "id": 1, "lat": 1, "lon": 2, '
+            '"tags": {"opening_hours": ["24/7"]}}]}',
+            '{"elements": [{"type": "way", "id": 1, "center": []}]}',
+            # Synthetic: non-finite and out-of-range coordinates.
+            '{"elements": [{"type": "node", "id": 1, "lat": NaN, "lon": 2}]}',
+            '{"elements": [{"type": "node", "id": 1, "lat": 1, "lon": 1e999}]}',
+            '{"elements": [{"type": "node", "id": 1, "lat": 90.5, "lon": 2}]}',
+            '{"elements": [{"type": "node", "id": 1, "lat": -90.5, "lon": 2}]}',
+            '{"elements": [{"type": "node", "id": 1, "lat": 1, "lon": 180.5}]}',
+            '{"elements": [{"type": "node", "id": 1, "lat": 1, "lon": -180.5}]}',
         ],
     )
     def test_is_reported_as_unavailable_and_not_cached(
@@ -498,6 +515,22 @@ class TestMalformedResponses:
             FIXTURE_PLACE_COUNT
         )
         assert leeds.call_count == 2
+
+
+class TestCacheKey:
+    def test_clients_for_different_endpoints_do_not_share_entries(
+        self, http, new_client, cache
+    ):
+        other_url = "https://overpass.example.test/api/interpreter"
+        http.post(OVERPASS_INTERPRETER_URL, json=load_fixture("overpass_leeds.json"))
+        http.post(other_url, json={"elements": []})  # synthetic: an empty answer
+        main = new_client(cache=cache)
+        other = new_client(cache=cache, interpreter_url=other_url)
+        assert len(main.find_burger_places(LEEDS_LAT, LEEDS_LON)) == (
+            FIXTURE_PLACE_COUNT
+        )
+        assert other.find_burger_places(LEEDS_LAT, LEEDS_LON) == ()
+        assert http.call_count == 2
 
 
 class TestThrottle:
