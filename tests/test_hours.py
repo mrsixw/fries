@@ -1,12 +1,13 @@
 """Tests for fries.osm.hours, driven through its public functions."""
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import pytest
 from freezegun import freeze_time
 
 from fries.osm.hours import (
+    SEARCH_HORIZON_DAYS,
     KnownHours,
     OpenStatus,
     UnknownHours,
@@ -210,3 +211,68 @@ class TestMissingAndUnparsable:
     def test_unknown_hours_also_insists_on_an_aware_datetime(self):
         with pytest.raises(ValueError, match="timezone-aware"):
             parse_hours(None).status(datetime(2026, 12, 9, 12, 0))
+
+
+class TestStatusAndCommentBoundaries:
+    """The parser's next_change stops at comment and state changes; we do not."""
+
+    UNKNOWN_HOURS = 'Mo-Fr 09:00-17:00 unknown "call ahead"'
+    # A comma adds a rule; a semicolon would make the second one replace the
+    # first for the same days, so the place would be closed at 10:00.
+    DRIVE_THROUGH = 'Mo-Su 06:00-23:00, Mo-Su 23:00-02:00 "drive-through"'
+
+    def test_unknown_period_does_not_count_as_opening(self):
+        hours = parsed(self.UNKNOWN_HOURS)
+        now = local_now(f"{WEDNESDAY} 12:00")
+        assert hours.status(now) is OpenStatus.UNKNOWN
+        assert hours.opens_next_at(now) is None
+
+    def test_change_to_unknown_is_not_an_opening(self):
+        hours = parsed(self.UNKNOWN_HOURS)
+        assert hours.opens_next_at(local_now(f"{WEDNESDAY} 08:00")) is None
+
+    def test_unknown_period_is_not_open_so_nothing_closes(self):
+        hours = parsed(self.UNKNOWN_HOURS)
+        assert hours.closes_at(local_now(f"{WEDNESDAY} 12:00")) is None
+
+    def test_a_comment_change_mid_session_does_not_end_it(self):
+        hours = parsed(self.DRIVE_THROUGH)
+        now = local_now(f"{WEDNESDAY} 10:00")
+        assert hours.closes_at(now) == datetime(2026, 12, 10, 2, 0, tzinfo=LONDON)
+
+    def test_opens_next_skips_a_comment_change_inside_the_current_session(self):
+        hours = parsed(self.DRIVE_THROUGH)
+        now = local_now(f"{WEDNESDAY} 10:00")
+        assert hours.opens_next_at(now) == datetime(2026, 12, 10, 6, 0, tzinfo=LONDON)
+
+    def test_opening_beyond_the_search_horizon_is_not_found(self):
+        now = local_now(f"{WEDNESDAY} 12:00")
+        far_future = now + timedelta(days=SEARCH_HORIZON_DAYS + 30)
+        hours = parsed(f"{far_future:%Y %b %d} 10:00-11:00")
+        assert hours.status(now) is OpenStatus.CLOSED
+        assert hours.opens_next_at(now) is None
+
+    def test_opening_inside_the_search_horizon_is_found(self):
+        now = local_now(f"{WEDNESDAY} 12:00")
+        later = now + timedelta(days=SEARCH_HORIZON_DAYS // 2)
+        hours = parsed(f"{later:%Y %b %d} 10:00-11:00")
+        assert hours.opens_next_at(now) == later.replace(hour=10, minute=0)
+
+
+class TestFixedOffsetTimeZones:
+    """A datetime whose tzinfo is not a ZoneInfo is read as local wall-clock."""
+
+    PLUS_TWO = timezone(timedelta(hours=2))
+
+    @pytest.mark.parametrize("zone", [UTC, PLUS_TWO])
+    def test_status_closes_at_and_opens_next_at(self, zone):
+        hours = parsed("Mo-Fr 11:00-23:00")
+        now = datetime(2026, 12, 9, 12, 0, tzinfo=zone)
+        assert hours.status(now) is OpenStatus.OPEN
+        assert hours.closes_at(now) == datetime(2026, 12, 9, 23, 0, tzinfo=zone)
+        assert hours.opens_next_at(now) == datetime(2026, 12, 10, 11, 0, tzinfo=zone)
+
+    @pytest.mark.parametrize("zone", [UTC, PLUS_TWO])
+    def test_closed_outside_hours(self, zone):
+        now = datetime(2026, 12, 9, 5, 0, tzinfo=zone)
+        assert parsed("Mo-Fr 11:00-23:00").status(now) is OpenStatus.CLOSED

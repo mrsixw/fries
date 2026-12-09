@@ -17,14 +17,17 @@ supplies an ISO 3166-1 country code. Without one, public holidays are ignored.
 from __future__ import annotations
 
 import enum
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta, tzinfo
 from typing import Final
 from zoneinfo import ZoneInfo
 
 import opening_hours
 
 __all__ = [
+    "SEARCH_HORIZON",
+    "SEARCH_HORIZON_DAYS",
     "Hours",
     "KnownHours",
     "OpenStatus",
@@ -37,6 +40,10 @@ __all__ = [
 # parser's own "unknown" state once keeps the mapping below readable.
 _PARSER_UNKNOWN: Final = opening_hours.State.UNKNOWN
 _PARSER_OPEN: Final = opening_hours.State.OPEN
+# How far ahead to look for a change of status before concluding there is none.
+# A year covers every yearly rule; `off` or `unknown`-only values give None.
+SEARCH_HORIZON_DAYS: Final = 366
+SEARCH_HORIZON: Final = timedelta(days=SEARCH_HORIZON_DAYS)
 
 
 class OpenStatus(enum.Enum):
@@ -93,49 +100,107 @@ class KnownHours:
     _parsed: opening_hours.OpeningHours = field(repr=False, compare=False)
     _country: str | None = field(default=None, repr=False)
 
-    def _parsed_for(self, now: datetime) -> opening_hours.OpeningHours:
+    def _evaluator(self, now: datetime) -> _Evaluator:
+        """Parse once for this call, in the zone of ``now``."""
         _require_aware(now)
-        if isinstance(now.tzinfo, ZoneInfo):
-            return opening_hours.OpeningHours(
-                self.raw, timezone=now.tzinfo, country=self._country
+        tzinfo = now.tzinfo
+        if isinstance(tzinfo, ZoneInfo):
+            parsed = opening_hours.OpeningHours(
+                self.raw, timezone=tzinfo, country=self._country
             )
-        return self._parsed
+            return _Evaluator(parsed, None)
+        # The parser only accepts a named zone for an aware datetime. A fixed
+        # offset has no name, so hand it the local wall-clock time and put the
+        # offset back on whatever it returns.
+        parsed = opening_hours.OpeningHours(self.raw, country=self._country)
+        return _Evaluator(parsed, tzinfo)
 
     def status(self, now: datetime) -> OpenStatus:
         """Open, closed, or unknown (a rule marked ``unknown`` matched)."""
-        state, _comment = self._parsed_for(now).state(now)
+        return self._evaluator(now).status_at(now)
+
+    def closes_at(self, now: datetime) -> datetime | None:
+        """When the current opening period ends.
+
+        ``None`` when the place is not open at ``now``, when it never closes
+        (``24/7``), or when no end falls within the search horizon. A change
+        of comment or to ``unknown`` counts as the end of "open".
+        """
+        evaluator = self._evaluator(now)
+        if evaluator.status_at(now) is not OpenStatus.OPEN:
+            return None
+        return evaluator.first_status_change(now, _is_not_open)
+
+    def opens_next_at(self, now: datetime) -> datetime | None:
+        """When the place next opens, strictly after ``now``.
+
+        If it is open at ``now``, this is the opening after the current period
+        ends. ``None`` when it never opens again (``off``), never closes
+        (``24/7``), or does not open within the search horizon. Only a change
+        to genuinely open counts: a change to ``unknown`` does not.
+        """
+        evaluator = self._evaluator(now)
+        start = now
+        if evaluator.status_at(now) is OpenStatus.OPEN:
+            end = evaluator.first_status_change(now, _is_not_open)
+            if end is None:
+                return None
+            start = end
+        return evaluator.first_status_change(start, _is_open)
+
+
+def _is_open(status: OpenStatus) -> bool:
+    return status is OpenStatus.OPEN
+
+
+def _is_not_open(status: OpenStatus) -> bool:
+    return status is not OpenStatus.OPEN
+
+
+class _Evaluator:
+    """Asks the parser questions in the caller's zone."""
+
+    def __init__(
+        self, parsed: opening_hours.OpeningHours, fixed_zone: tzinfo | None
+    ) -> None:
+        self._parsed = parsed
+        self._fixed_zone = fixed_zone
+
+    def _to_parser(self, at: datetime) -> datetime:
+        return at if self._fixed_zone is None else at.replace(tzinfo=None)
+
+    def _from_parser(self, at: datetime) -> datetime:
+        return at if self._fixed_zone is None else at.replace(tzinfo=self._fixed_zone)
+
+    def status_at(self, at: datetime) -> OpenStatus:
+        state, _comment = self._parsed.state(self._to_parser(at))
         if state == _PARSER_UNKNOWN:
             return OpenStatus.UNKNOWN
         if state == _PARSER_OPEN:
             return OpenStatus.OPEN
         return OpenStatus.CLOSED
 
-    def closes_at(self, now: datetime) -> datetime | None:
-        """When the current opening period ends.
+    def first_status_change(
+        self, start: datetime, wanted: Callable[[OpenStatus], bool]
+    ) -> datetime | None:
+        """The first moment after ``start`` whose status satisfies ``wanted``.
 
-        ``None`` when the place is not open at ``now``, or never closes
-        (``24/7``).
+        The parser's ``next_change`` stops at every change of state *or
+        comment*, so it is stepped until the status itself is the one asked
+        for, and gives up after ``SEARCH_HORIZON``.
         """
-        if self.status(now) is not OpenStatus.OPEN:
-            return None
-        return self._parsed_for(now).next_change(now)
-
-    def opens_next_at(self, now: datetime) -> datetime | None:
-        """When the place next opens, strictly after ``now``.
-
-        If it is open at ``now``, this is the opening after the current period
-        ends. ``None`` when it never opens again (``off``), or never closes
-        (``24/7``).
-        """
-        parsed = self._parsed_for(now)
-        change = parsed.next_change(now)
-        if change is None:
-            return None
-        if self.status(now) is not OpenStatus.OPEN:
-            return change
-        # Open now: the next change is the closing time, so the opening
-        # we want is the change after that.
-        return parsed.next_change(change)
+        limit = start + SEARCH_HORIZON
+        current = start
+        while True:
+            raw = self._parsed.next_change(self._to_parser(current))
+            if raw is None:
+                return None
+            following = self._from_parser(raw)
+            if following > limit:
+                return None
+            if wanted(self.status_at(following)):
+                return following
+            current = following
 
 
 Hours = KnownHours | UnknownHours
