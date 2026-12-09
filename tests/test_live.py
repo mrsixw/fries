@@ -20,7 +20,7 @@ LIVE_ENVIRONMENT_VARIABLE = "FRIES_LIVE"
 LIVE_ENABLED_VALUE = "1"
 LEEDS_LAT = 53.7974185
 LEEDS_LON = -1.5437941
-# Central Leeds is one place with a unique postcode; "Leeds" alone is ambiguous.
+# A postcode matches one place; a bare name such as "Leeds" is ambiguous.
 UNIQUE_QUERY = "SW1A 1AA"
 
 pytestmark = [
