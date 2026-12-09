@@ -28,7 +28,7 @@ jobs:
           version: "latest"
 
       - name: Install dependencies
-        run: uv sync --extra test --extra lint
+        run: uv sync --locked --extra test --extra lint
 
       - name: Lint
         run: uv run ruff check .

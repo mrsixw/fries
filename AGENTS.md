@@ -26,7 +26,7 @@
 
 ## Environment
 - Python >= 3.11
-- Package manager: **uv** (not pip). Use `uv sync --extra test --extra lint`, `uv run`.
+- Package manager: **uv** (not pip). Use `uv sync --locked --extra test --extra lint`, `uv run`.
 
 ## Common Commands
 - `uv run pytest -v` — run tests

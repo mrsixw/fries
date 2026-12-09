@@ -93,13 +93,23 @@ Python version.
 
 ## Consequences
 
-- **The shiv artefact becomes platform-specific.** The Copier template must
-  build one zipapp per target (macOS arm64, macOS x86_64, Linux x86_64 and
-  aarch64 as needed) on matching runners, name the artefacts by platform, and
-  have the installer choose by `uname -sm`. A "build once on Linux" release job
-  is no longer enough, and the end-to-end suite must run each artefact on its
-  own platform. If a fully portable single file is a hard requirement, the
-  alternative is to supersede this ADR with a pure-Python parser.
+- **A shiv zipapp built on Linux would not run on macOS, but that is one
+  distribution route, not a requirement.** fries itself is pure Python, so
+  installing it from PyPI with `uv tool install` or `pipx` makes the installer
+  pick the right `opening-hours-py` wheel for each machine. The distribution
+  choice is open and tracked in
+  [five-clis issue 106](https://github.com/mrsixw/five-clis/issues/106). The two
+  routes are:
+  - *Per-platform zipapps:* the template builds one zipapp per target (macOS
+    arm64, macOS x86_64, Linux x86_64 and aarch64 as needed) on matching
+    runners, names the artefacts by platform, has the installer choose by
+    `uname -sm`, and runs the end-to-end suite on each artefact's own platform.
+    A "build once on Linux" release job is not enough on this route.
+  - *PyPI install:* publish the package and install with `uv tool install` or
+    `pipx`; wheels do the platform selection and no zipapp is shipped.
+
+  If a single portable file is a hard requirement, supersede this ADR with a
+  pure-Python parser.
 - fries depends on a compiled wheel, so a platform without one (for example a
   platform outside the published list) needs a Rust toolchain to install.
 - **Public holidays need a country.** `PH off` is only honoured when
