@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fries"
+version = "0.0.0"
+description = "Opening times for burger places near a location, from OpenStreetMap."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "opening-hours-py>=2.1.6,<3",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest",
+    "freezegun",
+    "requests-mock",
+]
+lint = [
+    "ruff",
+    "black",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.black]
+line-length = 88
+target-version = ["py311"]
+
+[tool.typos.default]
+locale = "en-gb"
+# Names someone else chose keep their spelling. The rejected parser candidate in
+# docs/adr/0001-opening-hours-parser.md is published as "humanized_opening_hours".
+extend-ignore-re = ["humanized[_-]opening[_-]hours"]

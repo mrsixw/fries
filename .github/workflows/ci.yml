@@ -1,0 +1,55 @@
+# Stopgap. The Copier template (issue 1) will replace this with the pipeline it
+# generates for every app. Until then this runs just enough to keep the domain
+# code honest: lint, format, tests and spelling.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: read-all
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v9.0.0
+        with:
+          version: "latest"
+
+      - name: Install dependencies
+        run: uv sync --extra test --extra lint
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Check formatting
+        run: uv run black --check .
+
+      - name: Run tests
+        run: uv run pytest -v
+
+  spell:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v9.0.0
+        with:
+          version: "latest"
+
+      # Pinned, so the version that runs here is the one to run locally.
+      - name: Check spelling
+        run: uvx --from typos==1.48.0 typos . .github
