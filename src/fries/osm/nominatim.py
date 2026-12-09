@@ -20,16 +20,15 @@ No exit codes are defined here.
 
 from __future__ import annotations
 
-import time
-from collections.abc import Callable
 from dataclasses import dataclass
 from http import HTTPStatus
-from typing import Any, Final
+from typing import Final
 
 import requests
 
 from fries.osm.cache import Cache, NullCache
 from fries.osm.http import REQUEST_TIMEOUT_SECONDS, new_session
+from fries.osm.throttle import Throttle
 
 __all__ = [
     "DEFAULT_CACHE_TTL_SECONDS",
@@ -42,19 +41,18 @@ __all__ = [
     "NominatimUnavailableError",
     "Place",
     "PlaceNotFoundError",
-    "Throttle",
 ]
 
 NOMINATIM_SEARCH_URL: Final = "https://nominatim.openstreetmap.org/search"
-RESPONSE_FORMAT: Final = "jsonv2"
+_RESPONSE_FORMAT: Final = "jsonv2"
 # The usage policy allows at most one request per second.
 MIN_REQUEST_INTERVAL_SECONDS: Final = 1.0
 # Ask for a handful of matches: enough to tell "one place" from "several".
 MAX_RESULTS: Final = 5
-SECONDS_PER_DAY: Final = 24 * 60 * 60
+_SECONDS_PER_DAY: Final = 24 * 60 * 60
 # A place's coordinates hardly ever change, so cache them for a month.
-DEFAULT_CACHE_TTL_SECONDS: Final = 30 * SECONDS_PER_DAY
-CACHE_KEY_PREFIX: Final = "nominatim:search:"
+DEFAULT_CACHE_TTL_SECONDS: Final = 30 * _SECONDS_PER_DAY
+_CACHE_KEY_PREFIX: Final = "nominatim:search:"
 
 
 class NominatimError(Exception):
@@ -95,38 +93,16 @@ class Place:
     lon: float
 
 
-class Throttle:
-    """Enforce a minimum gap between calls to ``wait``.
-
-    ``clock`` and ``sleep`` are injectable so tests run instantly.
-    """
-
-    def __init__(
-        self,
-        min_interval_seconds: float = MIN_REQUEST_INTERVAL_SECONDS,
-        clock: Callable[[], float] = time.monotonic,
-        sleep: Callable[[float], None] = time.sleep,
-    ) -> None:
-        self._min_interval = min_interval_seconds
-        self._clock = clock
-        self._sleep = sleep
-        self._last: float | None = None
-
-    def wait(self) -> None:
-        """Block until a request is allowed, then record that one is made."""
-        if self._last is not None:
-            remaining = self._min_interval - (self._clock() - self._last)
-            if remaining > 0:
-                self._sleep(remaining)
-        self._last = self._clock()
-
-
-def _parse_place(item: dict[str, Any]) -> Place:
-    return Place(
-        display_name=item["display_name"],
-        lat=float(item["lat"]),
-        lon=float(item["lon"]),
-    )
+def _parse_place(item: object) -> Place:
+    """Convert one result, raising ``ValueError`` if it is not a place."""
+    try:
+        return Place(
+            display_name=str(item["display_name"]),  # type: ignore[index]
+            lat=float(item["lat"]),  # type: ignore[index]
+            lon=float(item["lon"]),  # type: ignore[index]
+        )
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"not a Nominatim place: {item!r}") from error
 
 
 class NominatimClient:
@@ -142,7 +118,9 @@ class NominatimClient:
     ) -> None:
         self._session = session if session is not None else new_session()
         self._cache = cache if cache is not None else NullCache()
-        self._throttle = throttle if throttle is not None else Throttle()
+        self._throttle = (
+            throttle if throttle is not None else Throttle(MIN_REQUEST_INTERVAL_SECONDS)
+        )
         self._cache_ttl_seconds = cache_ttl_seconds
         self._search_url = search_url
 
@@ -150,28 +128,43 @@ class NominatimClient:
         """Return the one place matching ``query``.
 
         Raises ``PlaceNotFoundError``, ``AmbiguousPlaceError`` or
-        ``NominatimUnavailableError``.
+        ``NominatimUnavailableError`` (including for a malformed response).
         """
-        items = self._search(query)
-        places = tuple(_parse_place(item) for item in items)
+        places = self._search(query)
         if not places:
             raise PlaceNotFoundError(query)
         if len(places) > 1:
             raise AmbiguousPlaceError(query, places)
         return places[0]
 
-    def _search(self, query: str) -> list[dict[str, Any]]:
-        key = CACHE_KEY_PREFIX + query.strip().casefold()
+    def _search(self, query: str) -> tuple[Place, ...]:
+        key = _CACHE_KEY_PREFIX + query.strip().casefold()
         cached = self._cache.get(key)
         if cached is not None:
-            return cached
+            try:
+                return tuple(_parse_place(item) for item in cached)
+            except (TypeError, ValueError):
+                pass  # an unusable cache entry is just a miss
+        places = self._fetch(query)
+        # Cache what we validated, not the raw payload.
+        self._cache.set(
+            key,
+            [
+                {"display_name": p.display_name, "lat": p.lat, "lon": p.lon}
+                for p in places
+            ],
+            self._cache_ttl_seconds,
+        )
+        return places
+
+    def _fetch(self, query: str) -> tuple[Place, ...]:
         self._throttle.wait()
         try:
             response = self._session.get(
                 self._search_url,
                 params={
                     "q": query,
-                    "format": RESPONSE_FORMAT,
+                    "format": _RESPONSE_FORMAT,
                     "limit": MAX_RESULTS,
                 },
                 timeout=REQUEST_TIMEOUT_SECONDS,
@@ -188,6 +181,13 @@ class NominatimClient:
             raise NominatimUnavailableError(
                 f"Nominatim refused the request (HTTP {response.status_code})."
             )
-        items = response.json()
-        self._cache.set(key, items, self._cache_ttl_seconds)
-        return items
+        try:
+            items = response.json()
+            if not isinstance(items, list):
+                raise ValueError("expected a list of places")
+            return tuple(_parse_place(item) for item in items)
+        except ValueError as error:
+            raise NominatimUnavailableError(
+                "Nominatim answered with something unexpected, so the lookup "
+                f"could not be completed ({error})."
+            ) from error

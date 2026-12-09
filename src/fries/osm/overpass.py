@@ -24,12 +24,15 @@ import requests
 
 from fries.osm.cache import Cache, NullCache
 from fries.osm.http import new_session
+from fries.osm.throttle import Throttle
 
 __all__ = [
     "BURGER_CUISINE_PATTERN",
+    "CLIENT_TIMEOUT_MARGIN_SECONDS",
     "DEFAULT_CACHE_TTL_SECONDS",
     "DEFAULT_QUERY_TIMEOUT_SECONDS",
     "DEFAULT_RADIUS_METRES",
+    "MIN_REQUEST_INTERVAL_SECONDS",
     "OVERPASS_INTERPRETER_URL",
     "BurgerPlace",
     "OverpassClient",
@@ -50,17 +53,29 @@ DEFAULT_QUERY_TIMEOUT_SECONDS: Final = 25
 # Extra time the client waits beyond the server's own limit, so a server-side
 # timeout is reported by the server rather than cut off by the client.
 CLIENT_TIMEOUT_MARGIN_SECONDS: Final = 5
-SECONDS_PER_HOUR: Final = 60 * 60
+_SECONDS_PER_HOUR: Final = 60 * 60
 # Opening hours and venues change slowly, but not so slowly that a stale answer
 # should last for days.
-DEFAULT_CACHE_TTL_SECONDS: Final = 24 * SECONDS_PER_HOUR
-CACHE_KEY_PREFIX: Final = "overpass:burger:"
+DEFAULT_CACHE_TTL_SECONDS: Final = 24 * _SECONDS_PER_HOUR
+_CACHE_KEY_PREFIX: Final = "overpass:burger:"
 # Coordinates in the cache key are rounded to about a metre.
-CACHE_KEY_COORDINATE_DECIMALS: Final = 5
-EARTH_RADIUS_METRES: Final = 6_371_000
-# Overpass reports a query that ran out of time or memory with HTTP 200 and a
-# "remark" in the body, not with an error status.
-TIMEOUT_REMARK_MARKERS: Final = ("timed out", "out of memory")
+_CACHE_KEY_COORDINATE_DECIMALS: Final = 5
+_EARTH_RADIUS_METRES: Final = 6_371_000
+# Overpass asks clients not to burst, so leave a gap between requests.
+MIN_REQUEST_INTERVAL_SECONDS: Final = 1.0
+# Overpass reports a query it could not run with HTTP 200, an empty "elements"
+# list and a "remark" saying why, not with an error status. The remark text is
+# matched case-insensitively against these markers.
+_TIMEOUT_REMARK_MARKERS: Final = ("timed out", "timeout")
+_RATE_LIMIT_REMARK_MARKERS: Final = ("rate_limited", "rate limit", "too many")
+_OUT_OF_MEMORY_REMARK_MARKER: Final = "out of memory"
+_RATE_LIMITED_MESSAGE: Final = (
+    "Overpass is rate limiting requests. Wait a minute and try again."
+)
+_UNEXPECTED_MESSAGE: Final = (
+    "Overpass answered with something unexpected, so the search could not "
+    "be completed."
+)
 
 
 class OverpassError(Exception):
@@ -100,7 +115,8 @@ def haversine_metres(lat1: float, lon1: float, lat2: float, lon2: float) -> floa
     a = math.sin(d_phi / 2) ** 2 + (
         math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2) ** 2
     )
-    return 2 * EARTH_RADIUS_METRES * math.asin(math.sqrt(a))
+    # Rounding can push `a` just past 1 for antipodal points.
+    return 2 * _EARTH_RADIUS_METRES * math.asin(min(1.0, math.sqrt(a)))
 
 
 def build_query(
@@ -129,6 +145,7 @@ class OverpassClient:
         self,
         session: requests.Session | None = None,
         cache: Cache | None = None,
+        throttle: Throttle | None = None,
         radius_metres: int = DEFAULT_RADIUS_METRES,
         query_timeout_seconds: int = DEFAULT_QUERY_TIMEOUT_SECONDS,
         cache_ttl_seconds: int = DEFAULT_CACHE_TTL_SECONDS,
@@ -136,41 +153,53 @@ class OverpassClient:
     ) -> None:
         self._session = session if session is not None else new_session()
         self._cache = cache if cache is not None else NullCache()
+        self._throttle = (
+            throttle if throttle is not None else Throttle(MIN_REQUEST_INTERVAL_SECONDS)
+        )
         self._radius_metres = radius_metres
         self._query_timeout_seconds = query_timeout_seconds
         self._cache_ttl_seconds = cache_ttl_seconds
         self._interpreter_url = interpreter_url
 
     def find_burger_places(self, lat: float, lon: float) -> tuple[BurgerPlace, ...]:
-        """Burger places within the radius, nearest first.
+        """Burger places within the radius of the point, nearest first.
+
+        Places whose distance from this exact point exceeds the radius are
+        dropped: a way's centre can lie just outside the searched circle, and a
+        cached answer may have been fetched for a point a few metres away.
 
         Raises ``OverpassRateLimitedError``, ``OverpassTimeoutError`` or
-        ``OverpassUnavailableError``.
+        ``OverpassUnavailableError`` (including for a malformed response).
         """
-        elements = self._elements(lat, lon)
-        places = [_to_place(element, lat, lon) for element in elements]
+        places = [_to_place(record, lat, lon) for record in self._records(lat, lon)]
         return tuple(
             sorted(
-                (place for place in places if place is not None),
+                (p for p in places if p.distance_metres <= self._radius_metres),
                 key=lambda place: place.distance_metres,
             )
         )
 
-    def _elements(self, lat: float, lon: float) -> list[dict[str, Any]]:
-        decimals = CACHE_KEY_COORDINATE_DECIMALS
+    def _records(self, lat: float, lon: float) -> list[dict[str, Any]]:
+        decimals = _CACHE_KEY_COORDINATE_DECIMALS
         key = (
-            f"{CACHE_KEY_PREFIX}{round(lat, decimals)},{round(lon, decimals)},"
+            f"{_CACHE_KEY_PREFIX}{round(lat, decimals)},{round(lon, decimals)},"
             f"{self._radius_metres}"
         )
         cached = self._cache.get(key)
         if cached is not None:
-            return cached
+            try:
+                for record in cached:
+                    _to_place(record, lat, lon)
+                return cached
+            except (KeyError, TypeError, ValueError):
+                pass  # an unusable cache entry is just a miss
         query = build_query(lat, lon, self._radius_metres, self._query_timeout_seconds)
-        elements = self._run(query)
-        self._cache.set(key, elements, self._cache_ttl_seconds)
-        return elements
+        records = self._run(query)
+        self._cache.set(key, records, self._cache_ttl_seconds)
+        return records
 
     def _run(self, query: str) -> list[dict[str, Any]]:
+        self._throttle.wait()
         try:
             response = self._session.post(
                 self._interpreter_url,
@@ -186,9 +215,7 @@ class OverpassClient:
                 f"Could not reach Overpass: {error}"
             ) from error
         if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
-            raise OverpassRateLimitedError(
-                "Overpass is rate limiting requests. Wait a minute and try again."
-            )
+            raise OverpassRateLimitedError(_RATE_LIMITED_MESSAGE)
         if response.status_code == HTTPStatus.GATEWAY_TIMEOUT:
             raise OverpassTimeoutError(
                 "Overpass timed out. Try a smaller radius or try again shortly."
@@ -197,27 +224,73 @@ class OverpassClient:
             raise OverpassUnavailableError(
                 f"Overpass answered with an error (HTTP {response.status_code})."
             )
-        body = response.json()
-        remark = str(body.get("remark", ""))
-        if any(marker in remark for marker in TIMEOUT_REMARK_MARKERS):
-            raise OverpassTimeoutError(
-                "The Overpass query ran out of time. Try a smaller radius."
-            )
-        return body["elements"]
+        try:
+            body = response.json()
+        except ValueError as error:
+            raise OverpassUnavailableError(_UNEXPECTED_MESSAGE) from error
+        if not isinstance(body, dict):
+            raise OverpassUnavailableError(_UNEXPECTED_MESSAGE)
+        _raise_for_remark(body.get("remark"))
+        try:
+            return _to_records(body["elements"])
+        except (KeyError, TypeError, ValueError) as error:
+            raise OverpassUnavailableError(_UNEXPECTED_MESSAGE) from error
 
 
-def _to_place(element: dict[str, Any], lat: float, lon: float) -> BurgerPlace | None:
-    # Nodes carry lat/lon directly; ways carry a computed "center".
-    point = element if "lat" in element else element.get("center")
-    if point is None:
-        return None
-    tags = element.get("tags", {})
+def _raise_for_remark(remark: object) -> None:
+    """Turn a runtime-error remark in a 200 response into the right error."""
+    if not remark:
+        return
+    text = str(remark).lower()
+    if any(marker in text for marker in _RATE_LIMIT_REMARK_MARKERS):
+        raise OverpassRateLimitedError(_RATE_LIMITED_MESSAGE)
+    if any(marker in text for marker in _TIMEOUT_REMARK_MARKERS):
+        raise OverpassTimeoutError(
+            "The Overpass query ran out of time. Try a smaller radius."
+        )
+    if _OUT_OF_MEMORY_REMARK_MARKER in text:
+        raise OverpassUnavailableError(
+            "Overpass ran out of memory answering the query. Try a smaller radius."
+        )
+    raise OverpassUnavailableError(f"Overpass could not run the query: {remark}")
+
+
+def _to_records(elements: object) -> list[dict[str, Any]]:
+    """Validate the elements and reduce them to the fields we use.
+
+    Raises ``KeyError``, ``TypeError`` or ``ValueError`` if the shape is wrong.
+    Elements with no position (such as relations) are left out.
+    """
+    if not isinstance(elements, list):
+        raise TypeError("elements is not a list")
+    records = []
+    for element in elements:
+        # Nodes carry lat/lon directly; ways carry a computed "center".
+        point = element if "lat" in element else element.get("center")
+        osm_type, osm_id = element["type"], element["id"]
+        if point is None:
+            continue
+        tags = element.get("tags", {})
+        records.append(
+            {
+                "name": tags.get("name"),
+                "lat": float(point["lat"]),
+                "lon": float(point["lon"]),
+                "opening_hours": tags.get("opening_hours"),
+                "osm_type": str(osm_type),
+                "osm_id": int(osm_id),
+            }
+        )
+    return records
+
+
+def _to_place(record: dict[str, Any], lat: float, lon: float) -> BurgerPlace:
     return BurgerPlace(
-        name=tags.get("name"),
-        lat=point["lat"],
-        lon=point["lon"],
-        distance_metres=haversine_metres(lat, lon, point["lat"], point["lon"]),
-        opening_hours=tags.get("opening_hours"),
-        osm_type=element["type"],
-        osm_id=element["id"],
+        name=record["name"],
+        lat=record["lat"],
+        lon=record["lon"],
+        distance_metres=haversine_metres(lat, lon, record["lat"], record["lon"]),
+        opening_hours=record["opening_hours"],
+        osm_type=record["osm_type"],
+        osm_id=record["osm_id"],
     )

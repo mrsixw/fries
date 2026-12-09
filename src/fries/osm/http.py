@@ -19,11 +19,11 @@ __all__ = [
     "user_agent",
 ]
 
-PACKAGE_NAME: Final = "fries"
+_PACKAGE_NAME: Final = "fries"
 PROJECT_URL: Final = "https://github.com/mrsixw/fries"
 # Reported when fries is not installed as a package (for example run from a
 # source checkout that was never installed).
-UNKNOWN_VERSION: Final = "0+unknown"
+_UNKNOWN_VERSION: Final = "0+unknown"
 # Seconds to wait for a service to answer before giving up.
 REQUEST_TIMEOUT_SECONDS: Final = 30
 
@@ -31,10 +31,10 @@ REQUEST_TIMEOUT_SECONDS: Final = 30
 def user_agent() -> str:
     """``fries/<version> (+https://github.com/mrsixw/fries)``."""
     try:
-        version = metadata.version(PACKAGE_NAME)
+        version = metadata.version(_PACKAGE_NAME)
     except metadata.PackageNotFoundError:
-        version = UNKNOWN_VERSION
-    return f"{PACKAGE_NAME}/{version} (+{PROJECT_URL})"
+        version = _UNKNOWN_VERSION
+    return f"{_PACKAGE_NAME}/{version} (+{PROJECT_URL})"
 
 
 def new_session() -> requests.Session:
