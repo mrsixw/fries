@@ -23,6 +23,7 @@ from typing import Any, Final
 import requests
 
 from fries.osm.cache import Cache, NullCache
+from fries.osm.coordinates import checked_coordinates
 from fries.osm.http import new_session
 from fries.osm.throttle import Throttle
 
@@ -182,8 +183,8 @@ class OverpassClient:
     def _records(self, lat: float, lon: float) -> list[dict[str, Any]]:
         decimals = _CACHE_KEY_COORDINATE_DECIMALS
         key = (
-            f"{_CACHE_KEY_PREFIX}{round(lat, decimals)},{round(lon, decimals)},"
-            f"{self._radius_metres}"
+            f"{_CACHE_KEY_PREFIX}{self._interpreter_url}|"
+            f"{round(lat, decimals)},{round(lon, decimals)},{self._radius_metres}"
         )
         cached = self._cache.get(key)
         if cached is not None:
@@ -265,18 +266,29 @@ def _to_records(elements: object) -> list[dict[str, Any]]:
         raise TypeError("elements is not a list")
     records = []
     for element in elements:
+        if not isinstance(element, dict):
+            raise TypeError("element is not an object")
         # Nodes carry lat/lon directly; ways carry a computed "center".
         point = element if "lat" in element else element.get("center")
         osm_type, osm_id = element["type"], element["id"]
         if point is None:
             continue
+        if not isinstance(point, dict):
+            raise TypeError("position is not an object")
         tags = element.get("tags", {})
+        if not isinstance(tags, dict):
+            raise TypeError("tags is not an object")
+        name, opening_hours = tags.get("name"), tags.get("opening_hours")
+        for value in (name, opening_hours):
+            if value is not None and not isinstance(value, str):
+                raise TypeError("tag value is not a string")
+        lat, lon = checked_coordinates(point["lat"], point["lon"])
         records.append(
             {
-                "name": tags.get("name"),
-                "lat": float(point["lat"]),
-                "lon": float(point["lon"]),
-                "opening_hours": tags.get("opening_hours"),
+                "name": name,
+                "lat": lat,
+                "lon": lon,
+                "opening_hours": opening_hours,
                 "osm_type": str(osm_type),
                 "osm_id": int(osm_id),
             }

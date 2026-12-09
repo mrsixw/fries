@@ -27,6 +27,7 @@ from typing import Final
 import requests
 
 from fries.osm.cache import Cache, NullCache
+from fries.osm.coordinates import checked_coordinates
 from fries.osm.http import REQUEST_TIMEOUT_SECONDS, new_session
 from fries.osm.throttle import Throttle
 
@@ -96,10 +97,11 @@ class Place:
 def _parse_place(item: object) -> Place:
     """Convert one result, raising ``ValueError`` if it is not a place."""
     try:
+        lat, lon = checked_coordinates(item["lat"], item["lon"])  # type: ignore[index]
         return Place(
             display_name=str(item["display_name"]),  # type: ignore[index]
-            lat=float(item["lat"]),  # type: ignore[index]
-            lon=float(item["lon"]),  # type: ignore[index]
+            lat=lat,
+            lon=lon,
         )
     except (KeyError, TypeError, ValueError) as error:
         raise ValueError(f"not a Nominatim place: {item!r}") from error
@@ -138,7 +140,7 @@ class NominatimClient:
         return places[0]
 
     def _search(self, query: str) -> tuple[Place, ...]:
-        key = _CACHE_KEY_PREFIX + query.strip().casefold()
+        key = f"{_CACHE_KEY_PREFIX}{self._search_url}|{query.strip().casefold()}"
         cached = self._cache.get(key)
         if cached is not None:
             try:
