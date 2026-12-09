@@ -14,7 +14,13 @@
 - `src/fries/osm/` — OpenStreetMap domain code
   - `hours.py` — `opening_hours` parsing and "open now?" questions; the only
     module that imports the parser library
-- `tests/` — pytest suite mirroring the source modules
+  - `http.py` — shared `requests` session and the identifying User-Agent
+  - `cache.py` — the `Cache` protocol the clients take (the real cache comes
+    from the fiveclis library, issue 8)
+  - `nominatim.py` — place name to coordinates, throttled to one request per second
+  - `overpass.py` — burger places within a radius of a point
+- `tests/` — pytest suite mirroring the source modules; `tests/fixtures/` holds
+  real responses recorded once with curl from the live services
 - `docs/adr/` — architecture decision records
 - `pyproject.toml` — project metadata, dependencies, tool config
 
@@ -52,8 +58,9 @@
   (`tmp_path`), the environment (`monkeypatch.setenv`). Never mock fries' own
   modules or private functions.
 - Assert on what a caller can observe: return values, exceptions, requests sent.
-- Live tests that touch real services sit behind the `live` marker and stay out
-  of CI.
+- Live tests that touch real services sit behind the `live` marker, are
+  deselected by default, and run only with `FRIES_LIVE=1 uv run pytest -m live`.
+  Keep them to a handful of requests and respect the services' usage policies.
 
 ## Decisions
 - A pull request that makes a hard-to-reverse choice adds an ADR in `docs/adr/`.
