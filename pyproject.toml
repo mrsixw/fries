@@ -10,6 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
+    "requests>=2.31",
     "opening-hours-py>=2.1.6,<3",
 ]
 
@@ -29,6 +30,11 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
+# Live tests hit the real services. They are skipped by default; run them with
+# FRIES_LIVE=1 uv run pytest -m live
+addopts = "-m 'not live'"
+markers = ["live: talks to the real Nominatim and Overpass services"]
 
 [tool.ruff]
 line-length = 88
@@ -45,4 +51,14 @@ target-version = ["py311"]
 locale = "en-gb"
 # Names someone else chose keep their spelling. The rejected parser candidate in
 # docs/adr/0001-opening-hours-parser.md is published as "humanized_opening_hours".
-extend-ignore-re = ["humanized[_-]opening[_-]hours"]
+# Overpass QL spells it "center" (the `out center` statement and the "center"
+# key in responses), and that is not ours to change.
+extend-ignore-re = [
+    "humanized[_-]opening[_-]hours",
+    "out center",
+    '"center"',
+]
+
+[tool.typos.files]
+# Recorded responses from the live services, kept exactly as received.
+extend-exclude = ["tests/fixtures/"]

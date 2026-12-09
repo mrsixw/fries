@@ -276,3 +276,27 @@ class TestFixedOffsetTimeZones:
     def test_closed_outside_hours(self, zone):
         now = datetime(2026, 12, 9, 5, 0, tzinfo=zone)
         assert parsed("Mo-Fr 11:00-23:00").status(now) is OpenStatus.CLOSED
+
+    @pytest.mark.parametrize("zone", [UTC, PLUS_TWO])
+    def test_across_midnight(self, zone):
+        now = datetime(2026, 12, 9, 23, 30, tzinfo=zone)
+        hours = parsed(LATE_NIGHT)
+        assert hours.status(now) is OpenStatus.OPEN
+        assert hours.closes_at(now) == datetime(2026, 12, 10, 2, 0, tzinfo=zone)
+
+
+class TestDaylightSavingFallBack:
+    """Clocks in London went back at 02:00 BST on Sunday 2026-10-25."""
+
+    def test_closes_at_after_the_repeated_hour_is_in_greenwich_mean_time(self):
+        now = datetime(2026, 10, 24, 23, 0, tzinfo=LONDON)  # BST, UTC+1
+        closing = parsed("Mo-Su 22:00-04:00").closes_at(now)
+        assert closing == datetime(2026, 10, 25, 4, 0, tzinfo=LONDON)
+        assert closing.utcoffset() == timedelta(0)
+
+    def test_real_time_until_closing_is_an_hour_more_than_the_wall_clock_shows(self):
+        now = datetime(2026, 10, 24, 23, 0, tzinfo=LONDON)
+        closing = parsed("Mo-Su 22:00-04:00").closes_at(now)
+        assert closing - now.astimezone(UTC) == timedelta(
+            hours=6
+        )  # 23:00 to 04:00 reads as 5

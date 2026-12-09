@@ -8,7 +8,9 @@ import pytest
 SOURCE_ROOT = Path(__file__).resolve().parent.parent / "src"
 PARSER_PACKAGE = "opening_hours"
 PARSER_WRAPPER = SOURCE_ROOT / "fries" / "osm" / "hours.py"
+TESTS_ROOT = Path(__file__).resolve().parent
 MODULES = sorted(SOURCE_ROOT.rglob("*.py"))
+TEST_MODULES = sorted(TESTS_ROOT.glob("*.py"))
 
 
 def module_name(path: Path) -> str:
@@ -37,8 +39,13 @@ def test_module_declares_all_and_only_public_names(path):
     assert not [n for n in names if n.startswith("_")]
 
 
-@pytest.mark.parametrize("path", MODULES, ids=module_name)
+@pytest.mark.parametrize(
+    "path",
+    [*MODULES, *TEST_MODULES],
+    ids=lambda p: p.relative_to(SOURCE_ROOT.parent).as_posix(),
+)
 def test_imports_from_fries_use_exported_public_names(path):
+    """Applies to the tests as well: they use the public API like any caller."""
     exports = {module_name(p): declared_all(ast.parse(p.read_text())) for p in MODULES}
     for node in ast.walk(ast.parse(path.read_text())):
         if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("fries"):
