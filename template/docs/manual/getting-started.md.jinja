@@ -10,6 +10,10 @@ cd {{ binary_name }}
 uv sync --extra dev
 ```
 
+The app has no `uv.lock` yet. Run `uv lock` and commit the result, so that CI and
+releases install the dependency versions you tested rather than whatever is newest
+that day.
+
 Verify everything works before you change anything:
 
 ```bash

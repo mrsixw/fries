@@ -1,6 +1,7 @@
 # Agent Instructions
 
 ## Project Overview
+
 - **fries** is a [Copier](https://copier.readthedocs.io/) template for Python
   command-line apps built on Click. Its default answers render **fries**, an app
   that shows opening times for burger places near a location, using
@@ -15,6 +16,7 @@
   library replaces them (fries issue 8).
 
 ## Project Structure
+
 - `copier.yml` — the questions, their validators, and the Copier settings
 - `template/` — everything a generated app gets
   - `*.jinja` files are rendered; the suffix is removed. A file without it is
@@ -33,11 +35,13 @@
 - `README.md`, `LICENSE`, this file — about the template, not rendered
 
 ## Environment
+
 - Python >= 3.11
 - Package manager: **uv** (not pip). Copier runs as `uvx copier ...`; CI pins
   the version.
 
 ## Common Commands
+
 - Render the defaults: `uvx copier copy --defaults --vcs-ref=HEAD . /tmp/app`
   (without `--vcs-ref=HEAD` Copier renders the latest tag, not your edits)
 - Render other answers: add `--data app_name=chips --data demo=false`
@@ -46,6 +50,7 @@
   the render.
 
 ## Rules for editing the template
+
 - **Everything the app names is a variable.** No `fries`, `FRIES` or
   `mrsixw/fries` in `template/` outside the demo files' deliberate links. CI
   renders `app_name=chips` with `demo=false` and greps the result for leftovers.
@@ -62,6 +67,7 @@
   would produce a broken app.
 
 ## Testing
+
 - The template's tests are the generated app's tests: CI renders it and runs
   `make test`, `make bats` and `make e2e` there.
 - The generated app follows the house rules below, and its own `AGENTS.md`
@@ -70,6 +76,7 @@
   deselected by default, and are never run by CI.
 
 ## Public servers
+
 Nominatim and Overpass are shared public services with usage policies, and an
 address that misbehaves can be banned (Overpass may have banned the address
 that recorded this repo's fixtures, after answering 502 and timeouts).
@@ -81,6 +88,7 @@ that recorded this repo's fixtures, after answering 502 and timeouts).
   a persistent cache. Without one, every run is a fresh request.
 
 ## Code
+
 - **No magic numbers.** Timeouts, radii, TTLs, status codes and rate limits are
   named module-level constants (`Final`), use `http.HTTPStatus` for status
   codes, and tests assert against the names. Plain `0`/`1` for counting is fine.
@@ -90,15 +98,18 @@ that recorded this repo's fixtures, after answering 502 and timeouts).
 - No bare `except Exception` — catch specific types.
 
 ## Decisions
+
 - A pull request that makes a hard-to-reverse choice adds an ADR in `docs/adr/`.
   Never rewrite an accepted ADR; supersede it with a new one.
 
 ## Agent Instruction Files
+
 `AGENTS.md` is the single source of truth. `CLAUDE.md` and `GEMINI.md` are
 symlinks to it, so there is one file to edit. The generated app gets the same
 two, plus `.github/copilot-instructions.md`, from `template/`.
 
 ## Commit Messages
+
 - Use Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`, `ci:`).
 - **A `!` after the type, or the words "BREAKING CHANGE" anywhere in the body,
   releases a new MAJOR version** under mkver, which scans every commit line for
@@ -108,11 +119,13 @@ two, plus `.github/copilot-instructions.md`, from `template/`.
   `copier update` moves apps to.
 
 ## Spelling
+
 - **British English, wherever we choose the words:** prose, comments,
   docstrings, commit messages, PR text and our own identifiers (`colour`,
   `behaviour`, `initialise`, `artefact`). Names someone else chose keep their
   spelling.
 
 ## Code Quality
+
 - **Before every commit:** render the defaults and run
   `make format && make lint && make test && make bats && make e2e` in the render.

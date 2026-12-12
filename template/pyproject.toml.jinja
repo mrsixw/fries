@@ -34,10 +34,11 @@ test = [
   # the e2e job, that blocks releases rather than merely failing a test.
   # Remove once pytest-bdd ships a release that no longer uses them.
   #
-  # Pinned below 9.2 as well: pytest 9.2.0 removed FixtureManager._arg2fixturedefs,
-  # which pytest-bdd 8.1.0 still reads, so every e2e scenario fails with an
-  # AttributeError. Five-clis' own uv.lock hides this by holding pytest at 9.1.0;
-  # an app generated from this template has no lock file, so it resolves afresh.
+  # Pinned below 9.2 as well, because pytest-bdd 8.1.0 is incompatible with
+  # pytest 9.2: 9.2.0 removed FixtureManager._arg2fixturedefs, which pytest-bdd
+  # still reads, so every e2e scenario fails with an AttributeError. Lift the
+  # pin once a pytest-bdd release supports pytest 9.2. A lock file would also
+  # hold pytest down, but a new app has none until its owner runs `uv lock`.
   "pytest<9.2",
   "pytest-bdd>=8.1,<9",
   "requests-mock",

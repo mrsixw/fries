@@ -15,6 +15,29 @@ env:
   COPIER: copier==9.19.1
 
 jobs:
+  lint:
+    name: Lint the template's own files
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v9.0.0
+        with:
+          version: "latest"
+
+      # Same tools, same rules, same typos version as the generated app's
+      # `make lint`: the version is read from the template's own Makefile, so
+      # the two cannot drift. Rules: .markdownlint.jsonc and _typos.toml (en-gb).
+      - name: Lint markdown
+        run: npx --yes markdownlint-cli2 README.md AGENTS.md "docs/**/*.md"
+
+      - name: Check spelling
+        run: |
+          typos_version="$(sed -n 's/^TYPOS_VERSION := //p' template/Makefile.jinja)"
+          uvx --from "typos==${typos_version}" typos README.md AGENTS.md docs copier.yml
+
   render-defaults:
     name: Render with the default answers
     runs-on: ubuntu-latest
@@ -48,9 +71,17 @@ jobs:
         working-directory: ${{ runner.temp }}/app
         run: make e2e
 
+  # The names are chosen so that none of them tracks another: a variable built
+  # from the wrong answer (a completion variable made from the env-var prefix
+  # instead of the binary name, say) fails here. demo=true proves the demo code
+  # has no hard-coded fries in it either.
   render-custom:
-    name: Render with other answers
+    name: Render with other answers (demo=${{ matrix.demo }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        demo: ["false", "true"]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -69,22 +100,28 @@ jobs:
         run: |
           uvx --from "$COPIER" copier copy --defaults --vcs-ref=HEAD \
             --data app_name=chips \
-            --data envvar_prefix=CHIPS \
+            --data binary_name=chip-shop \
             --data package_name=chips \
-            --data demo=false \
+            --data envvar_prefix=CHIPS \
+            --data github_owner=someone-else \
+            --data "copyright_holder=A N Other" \
+            --data demo=${{ matrix.demo }} \
             "$GITHUB_WORKSPACE" "$RUNNER_TEMP/app"
 
       # Nothing may still say fries, which would mean a name was hard-coded.
       # The exceptions are deliberate and listed here:
       #   - .copier-answers.yml records where the template came from;
       #   - a link to the fries repository, which is where the template lives;
-      #   - "fries" the food, in the list of items the demo command picks from.
+      #   - "fries" the food, in the list of items the demo command picks from;
+      #   - tests/fixtures, recorded responses kept exactly as received (they
+      #     name a real restaurant, "Five Guys Burgers and Fries").
       - name: Check for leftover names
         working-directory: ${{ runner.temp }}/app
         run: |
           matches="$(grep -rniI fries . \
             --exclude-dir=.git --exclude-dir=.venv --exclude-dir=dist \
             --exclude-dir=.ruff_cache --exclude-dir=.pytest_cache \
+            --exclude-dir=fixtures \
             --exclude-dir='*.egg-info' || true)"
           leftovers="$(printf '%s\n' "$matches" \
             | grep -v -e '^./.copier-answers.yml:' \

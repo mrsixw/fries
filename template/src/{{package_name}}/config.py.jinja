@@ -543,7 +543,10 @@ def update_config(config_path: str | None = None) -> bool:
         _version = "unknown"
 
     readable_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    separator = f"# --- Added by config update ({{ binary_name }} v{_version}) on {readable_ts} ---"
+    separator = (
+        f"# --- Added by config update ({{ binary_name }} v{_version}) "
+        f"on {readable_ts} ---"
+    )
 
     # Above the first table: an option added after a [name] header would
     # belong to that table, and have no effect when uncommented.
