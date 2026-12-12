@@ -32,6 +32,7 @@ from .constants import (
     APP_ITEMS,
     APP_NAME,
     BINARY_NAME,
+    COMPLETION_VARIABLE,
     DEFAULT_CACHE_TTL,
     ENVVAR_PREFIX,
     NO_COLOUR_ENVVAR,
@@ -493,7 +494,7 @@ def completions(shell: str):
         cli=main,
         ctx_args={},
         prog_name=BINARY_NAME,
-        complete_var=f"_{ENVVAR_PREFIX}_COMPLETE",
+        complete_var=COMPLETION_VARIABLE,
     )
     click.echo(comp.source(), nl=False)
 

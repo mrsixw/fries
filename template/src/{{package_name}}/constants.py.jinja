@@ -18,6 +18,7 @@ __all__ = [
     "BURGER_RECIPES",
     "CAKE_RECIPES",
     "CHRISTMAS",
+    "COMPLETION_VARIABLE",
     "DEFAULT_CACHE_TTL",
     "DIWALI",
     "DOWNLOAD_CHUNK_SIZE",
@@ -64,12 +65,17 @@ class ExitCode(IntEnum):
 
 # ── App identity ───────────────────────────────────────────────────────────
 
-#: Import name of the package, and the directory name used under the XDG dirs.
-APP_NAME = "{{ package_name }}"
+#: Distribution name, as ``pyproject.toml`` and ``importlib.metadata`` know it, and
+#: the directory name used under the XDG dirs. Not the import name, which may differ.
+APP_NAME = "{{ app_name }}"
 #: The installed executable, as the user types it and as Click reports it.
 BINARY_NAME = "{{ binary_name }}"
 #: Prefix for environment-variable overrides, e.g. ``{{ envvar_prefix }}_NO_COLOUR``.
 ENVVAR_PREFIX = "{{ envvar_prefix }}"
+#: The variable Click checks to switch into completion mode: ``_<BINARY>_COMPLETE``,
+#: with the binary name upper-cased and hyphens as underscores. It follows the
+#: binary's name, not ``ENVVAR_PREFIX``, which may differ.
+COMPLETION_VARIABLE = f"_{BINARY_NAME.upper().replace('-', '_')}_COMPLETE"
 
 #: The cross-tool standard (https://no-color.org). Deliberately not derived
 #: from ``ENVVAR_PREFIX``: the name is the same in every CLI.

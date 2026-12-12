@@ -54,8 +54,12 @@ The generated app keeps its answers in `.copier-answers.yml`. When the template
 publishes a new tag, bring the app up to date from a clean working tree:
 
 ```bash
-uvx copier update
+uvx copier update --skip-answered
 ```
+
+Copier 9 asks every question again on `update`, showing the recorded answer as
+the default. `--skip-answered` ("Skip questions that have already been answered")
+keeps the recorded answers and asks only about questions the new version added.
 
 Review the diff, resolve any conflict markers, and commit. `VERSION` is never
 touched by an update, because the app's own release pipeline owns it.

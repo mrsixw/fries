@@ -59,9 +59,11 @@ for that reason.
 
 **Updates.** A generated app records its answers in `.copier-answers.yml`,
 written by `template/{{_copier_conf.answers_file}}.jinja`. The app owner runs
-`copier update` from a clean working tree when the template has a new tag,
-reviews the three-way merge Copier produces, resolves conflicts, and commits.
-Updates replay the recorded answers, so they never ask again.
+`copier update --skip-answered` from a clean working tree when the template has
+a new tag, reviews the three-way merge Copier produces, resolves conflicts, and
+commits. Without `--skip-answered`, Copier 9 asks every question again on an
+update, offering the recorded answer as the default; with it, only questions the
+new version added are asked.
 
 **Versions.** The template's versions are this repository's git tags, which is
 what Copier reads. A tag is a promise that `copier update` to it is safe to

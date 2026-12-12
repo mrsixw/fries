@@ -4,12 +4,13 @@ import {{ package_name }}.constants as constants
 
 
 def test_app_identity():
-    assert constants.APP_NAME == "{{ package_name }}"
+    assert constants.APP_NAME == "{{ app_name }}"
     assert constants.BINARY_NAME == "{{ binary_name }}"
     assert constants.ENVVAR_PREFIX == "{{ envvar_prefix }}"
     assert constants.NO_COLOUR_ENVVAR == "NO_COLOR"
+    assert constants.COMPLETION_VARIABLE == "_{{ binary_name | upper | replace('-', '_') }}_COMPLETE"
     assert "NO_COLOUR_ENVVAR" in constants.__all__
-    assert constants.LOG_FILENAME == "{{ package_name }}.log"
+    assert constants.LOG_FILENAME == "{{ app_name }}.log"
 
 
 def test_update_constants():

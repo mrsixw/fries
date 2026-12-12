@@ -97,5 +97,6 @@ will trigger a release automatically.
 ## Keeping up with the template
 
 The answers you gave when generating the app are in `.copier-answers.yml`. To
-bring in a newer version of the template, run `copier update` from a clean working
-tree and review the diff.
+bring in a newer version of the template, run `uvx copier update --skip-answered`
+from a clean working tree and review the diff. Without `--skip-answered`, Copier 9
+asks every question again.

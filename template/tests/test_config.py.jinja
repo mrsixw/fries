@@ -49,10 +49,10 @@ def test_load_config_invalid_toml_raises(tmp_path):
 def test_write_default_config_creates_file(tmp_path, monkeypatch):
     from {{ package_name }} import xdg
 
-    monkeypatch.setattr(xdg, "get_config_dir", lambda: tmp_path / "{{ package_name }}")
+    monkeypatch.setattr(xdg, "get_config_dir", lambda: tmp_path / "{{ app_name }}")
     from {{ package_name }} import config as cfg_mod
 
-    monkeypatch.setattr(cfg_mod, "get_config_dir", lambda: tmp_path / "{{ package_name }}")
+    monkeypatch.setattr(cfg_mod, "get_config_dir", lambda: tmp_path / "{{ app_name }}")
     path = write_default_config()
     assert path.exists()
     assert "theme" in path.read_text()

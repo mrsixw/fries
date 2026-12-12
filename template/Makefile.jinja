@@ -103,9 +103,9 @@ man: .venv
 completions: .venv
 	uv sync
 	mkdir -p completions
-	_{{ envvar_prefix }}_COMPLETE=bash_source uv run {{ binary_name }} > completions/{{ binary_name }}.bash
-	sed -i.bak 's/_{{ envvar_prefix }}_COMPLETE=bash_complete $$1)/_{{ envvar_prefix }}_COMPLETE=bash_complete "$$1")/' completions/{{ binary_name }}.bash
+	_{{ binary_name | upper | replace('-', '_') }}_COMPLETE=bash_source uv run {{ binary_name }} > completions/{{ binary_name }}.bash
+	sed -i.bak 's/_{{ binary_name | upper | replace('-', '_') }}_COMPLETE=bash_complete $$1)/_{{ binary_name | upper | replace('-', '_') }}_COMPLETE=bash_complete "$$1")/' completions/{{ binary_name }}.bash
 	sed -i.bak 's/COMPREPLY+=($$value)/COMPREPLY+=("$$value")/' completions/{{ binary_name }}.bash
 	rm -f completions/{{ binary_name }}.bash.bak
-	_{{ envvar_prefix }}_COMPLETE=zsh_source uv run {{ binary_name }} > completions/_{{ binary_name }}
-	_{{ envvar_prefix }}_COMPLETE=fish_source uv run {{ binary_name }} > completions/{{ binary_name }}.fish
+	_{{ binary_name | upper | replace('-', '_') }}_COMPLETE=zsh_source uv run {{ binary_name }} > completions/_{{ binary_name }}
+	_{{ binary_name | upper | replace('-', '_') }}_COMPLETE=fish_source uv run {{ binary_name }} > completions/{{ binary_name }}.fish

@@ -234,9 +234,9 @@ jobs:
 
       - name: Verify completions command works for all shells
         run: |
-          uv run {{ binary_name }} completions bash | grep -q "_{{ envvar_prefix }}_COMPLETE"
-          uv run {{ binary_name }} completions zsh | grep -q "_{{ envvar_prefix }}_COMPLETE"
-          uv run {{ binary_name }} completions fish | grep -q "_{{ envvar_prefix }}_COMPLETE"
+          uv run {{ binary_name }} completions bash | grep -q "_{{ binary_name | upper | replace('-', '_') }}_COMPLETE"
+          uv run {{ binary_name }} completions zsh | grep -q "_{{ binary_name | upper | replace('-', '_') }}_COMPLETE"
+          uv run {{ binary_name }} completions fish | grep -q "_{{ binary_name | upper | replace('-', '_') }}_COMPLETE"
 
   # Has a newer commit already reached main that will get a release run of its
   # own? Then this run has nothing to release and skips, without ever joining

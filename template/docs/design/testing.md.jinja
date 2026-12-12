@@ -39,7 +39,7 @@ Nothing in the harness names this CLI. It reads three values from
 `constants.py`:
 
 ```python
-APP_NAME = "{{ package_name }}"        # package, and the config/cache subdirectory
+APP_NAME = "{{ app_name }}"        # distribution name, and the config/cache subdirectory
 BINARY_NAME = "{{ binary_name }}"    # what the user types, and dist/<BINARY_NAME>
 ENVVAR_PREFIX = "{{ envvar_prefix }}"  # {{ envvar_prefix }}_E2E_BINARY, {{ envvar_prefix }}_NO_UPDATE_CHECK
 ```
