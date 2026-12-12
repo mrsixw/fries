@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/exit_codes.sh
+source "$(dirname "$0")/exit_codes.sh"
+
+# The version this release is supposed to be...
+expected_version="$(cat VERSION)"
+
+# ...and the one the built binary actually reports. `--version` prints
+# "<name>, version X", so the version is the last field. Comparing the whole
+# line — or matching a substring, as this once did — lets 1.2.30 pass for
+# 1.2.3, and waves through exactly the mismatch this check exists to catch.
+actual_version="$(./dist/{{ binary_name }} --version 2>&1 | awk '{print $NF}')"
+
+if [[ "${actual_version}" != "${expected_version}" ]]; then
+    echo "Binary version mismatch. Expected: ${expected_version}, got: ${actual_version}" >&2
+    exit "${EXIT_FAILURE}"
+fi
+
+echo "Binary version OK: ${actual_version}"

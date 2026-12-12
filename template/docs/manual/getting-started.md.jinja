@@ -1,0 +1,97 @@
+# Getting Started with {{ binary_name }}
+
+This guide covers what to do after generating the app from the template: installing
+dependencies, replacing the demo command, and watching your first green CI run.
+
+## 1. Install dependencies
+
+```bash
+cd {{ binary_name }}
+uv sync --extra dev
+```
+
+Verify everything works before you change anything:
+
+```bash
+make format && make lint && make test
+```
+
+> **Installing a released binary instead?** The `install.sh` one-liner needs
+> `python3` 3.11 or newer on your `PATH` (the binary is a Python zipapp). It
+> checks this before downloading and tells you how to install Python if it is
+> missing. If `~/.local/share/man` is not on your `MANPATH` it prints the
+> `export MANPATH=...` line to add, so that `man {{ binary_name }}` works.
+
+## 2. Replace the demo business logic
+
+`src/{{ package_name }}/cli.py` contains a `greet` demo subcommand. Replace it with your own
+commands: add `@main.command()` functions that take `@click.pass_obj` to receive
+the shared `Settings` object (resolved theme, colours, cache options, config) —
+no need to thread individual flags through each function. Keep the surrounding
+infrastructure (themes, config, caching, update check) as-is.
+
+## 3. Add the `GH_TOKEN` secret
+
+The release CI job creates GitHub releases and pushes version tags. It needs a
+Personal Access Token (PAT) with write access — the auto-provided `GITHUB_TOKEN`
+doesn't have enough scope for this step.
+
+**Create a PAT:**
+
+1. Go to **GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens**
+2. Click **Generate new token**
+3. Set **Resource owner** to your account (or org)
+4. Under **Repository access**, select your new repo
+5. Under **Permissions → Repository permissions**, grant **Contents: Read and write**
+6. Click **Generate token** and copy the value
+
+**Add it as a secret:**
+
+1. Go to your repo: **Settings → Secrets and variables → Actions**
+2. Click **New repository secret**
+3. Name: `GH_TOKEN`
+4. Value: paste the PAT you just created
+5. Click **Add secret**
+
+Without this secret the `release` CI job will fail with:
+`Error: Input required and not supplied: token`
+
+## 4. Validate locally
+
+```bash
+make format && make lint && make test
+```
+
+All three must exit clean before you push.
+
+## 5. Push and watch CI
+
+```bash
+git add -A
+git commit -m "feat: initial {{ binary_name }} CLI"
+git push -u origin main
+```
+
+Open **Actions** in your repo. You should see all jobs go green. The `release` job
+runs only on pushes to `main` (excluding version-bump commits), so your first push
+will trigger a release automatically.
+
+## What a green first run looks like
+
+| Job | What it checks |
+| --- | -------------- |
+| `test` | pytest suite |
+| `lint` | ruff + black |
+| `spell` | typos across all files |
+| `docs-lint` | markdownlint on docs |
+| `build` | shiv binary compiles |
+| `man` | man page generates and compresses |
+| `completions` | bash/zsh/fish scripts generated and valid |
+| `release` | version bump, binary + man + completions attached, `gh release create` |
+| `verify-release` | installs from the published release and checks `--version` |
+
+## Keeping up with the template
+
+The answers you gave when generating the app are in `.copier-answers.yml`. To
+bring in a newer version of the template, run `copier update` from a clean working
+tree and review the diff.

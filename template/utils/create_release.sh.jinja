@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+version="$1"
+tag="v${version}"
+
+gh release create "${tag}" ./dist/{{ binary_name }} \
+  man1/{{ binary_name }}.1.gz \
+  completions/{{ binary_name }}.bash \
+  completions/_{{ binary_name }} \
+  completions/{{ binary_name }}.fish \
+  --title "${tag}" \
+  --generate-notes \
+  --target "$(git rev-parse HEAD)"

@@ -1,6 +1,6 @@
-# Stopgap. The Copier template (issue 1) will replace this with the pipeline it
-# generates for every app. Until then this runs just enough to keep the domain
-# code honest: lint, format, tests and spelling.
+# What this repository ships is a Copier template, so the thing to test is what
+# it renders. Each job renders the template and runs the generated app's own
+# test targets in the result.
 name: CI
 
 on:
@@ -10,8 +10,13 @@ on:
 
 permissions: read-all
 
+env:
+  # Pinned, so the version that runs here is the one to run locally.
+  COPIER: copier==9.19.1
+
 jobs:
-  test:
+  render-defaults:
+    name: Render with the default answers
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -27,19 +32,84 @@ jobs:
         with:
           version: "latest"
 
-      - name: Install dependencies
-        run: uv sync --locked --extra test --extra lint
+      # --vcs-ref=HEAD renders the commit under test rather than the latest tag.
+      - name: Render
+        run: uvx --from "$COPIER" copier copy --defaults --vcs-ref=HEAD "$GITHUB_WORKSPACE" "$RUNNER_TEMP/app"
 
-      - name: Lint
-        run: uv run ruff check .
+      - name: Run the unit tests
+        working-directory: ${{ runner.temp }}/app
+        run: make test
 
-      - name: Check formatting
-        run: uv run black --check .
+      - name: Run the shell tests
+        working-directory: ${{ runner.temp }}/app
+        run: make bats
 
-      - name: Run tests
-        run: uv run pytest -v
+      - name: Run the end-to-end suite
+        working-directory: ${{ runner.temp }}/app
+        run: make e2e
 
-  spell:
+  render-custom:
+    name: Render with other answers
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v9.0.0
+        with:
+          version: "latest"
+
+      - name: Render
+        run: |
+          uvx --from "$COPIER" copier copy --defaults --vcs-ref=HEAD \
+            --data app_name=chips \
+            --data envvar_prefix=CHIPS \
+            --data package_name=chips \
+            --data demo=false \
+            "$GITHUB_WORKSPACE" "$RUNNER_TEMP/app"
+
+      # Nothing may still say fries, which would mean a name was hard-coded.
+      # The exceptions are deliberate and listed here:
+      #   - .copier-answers.yml records where the template came from;
+      #   - a link to the fries repository, which is where the template lives;
+      #   - "fries" the food, in the list of items the demo command picks from.
+      - name: Check for leftover names
+        working-directory: ${{ runner.temp }}/app
+        run: |
+          matches="$(grep -rniI fries . \
+            --exclude-dir=.git --exclude-dir=.venv --exclude-dir=dist \
+            --exclude-dir=.ruff_cache --exclude-dir=.pytest_cache \
+            --exclude-dir='*.egg-info' || true)"
+          leftovers="$(printf '%s\n' "$matches" \
+            | grep -v -e '^./.copier-answers.yml:' \
+                      -e 'github.com/mrsixw/fries' \
+                      -e '"shakes", "fries"' || true)"
+          if [[ -n "$leftovers" ]]; then
+            echo "Leftover names in the render:" >&2
+            echo "$leftovers" >&2
+            exit 1
+          fi
+
+      - name: Run the unit tests
+        working-directory: ${{ runner.temp }}/app
+        run: make test
+
+      - name: Run the shell tests
+        working-directory: ${{ runner.temp }}/app
+        run: make bats
+
+      - name: Run the end-to-end suite
+        working-directory: ${{ runner.temp }}/app
+        run: make e2e
+
+  validators:
+    name: Reject invalid answers
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -50,6 +120,15 @@ jobs:
         with:
           version: "latest"
 
-      # Pinned, so the version that runs here is the one to run locally.
-      - name: Check spelling
-        run: uvx --from typos==1.48.0 typos . .github
+      # Each of these must fail, and fail before anything is written.
+      - name: Render with bad answers
+        run: |
+          failures=0
+          for answer in app_name=Chips package_name=my-pkg package_name=1pkg envvar_prefix=chips binary_name=My_App github_owner=-bad copyright_year=26; do
+            if uvx --from "$COPIER" copier copy --defaults --vcs-ref=HEAD --data "$answer" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/bad" >/dev/null 2>&1; then
+              echo "Accepted an invalid answer: $answer" >&2
+              failures=$((failures + 1))
+            fi
+            rm -rf "$RUNNER_TEMP/bad"
+          done
+          exit "$failures"

@@ -1,0 +1,133 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "{{ app_name }}"
+dynamic = ["version"]
+description = "{{ description }}"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "{{ copyright_holder }}" }]
+dependencies = [
+  "click",
+  "requests",
+  "tabulate",
+  "tomli; python_version < '3.11'",
+{%- if demo %}
+  "opening-hours-py>=2.1.6,<3",
+{%- endif %}
+]
+
+[project.scripts]
+{{ binary_name }} = "{{ package_name }}.cli:main"
+
+[project.optional-dependencies]
+test = [
+  "freezegun",
+  # Pinned below 10: pytest-bdd 8.1.0 (the latest release) calls
+  # FixtureManager._register_fixture and FixtureDef(baseid=...), both of which
+  # pytest 9 already flags as PytestRemovedIn10Warning. On pytest 10 the e2e
+  # suite would stop collecting entirely — and because `release` is gated on
+  # the e2e job, that blocks releases rather than merely failing a test.
+  # Remove once pytest-bdd ships a release that no longer uses them.
+  #
+  # Pinned below 9.2 as well: pytest 9.2.0 removed FixtureManager._arg2fixturedefs,
+  # which pytest-bdd 8.1.0 still reads, so every e2e scenario fails with an
+  # AttributeError. Five-clis' own uv.lock hides this by holding pytest at 9.1.0;
+  # an app generated from this template has no lock file, so it resolves afresh.
+  "pytest<9.2",
+  "pytest-bdd>=8.1,<9",
+  "requests-mock",
+]
+lint = [
+  "black",
+  "ruff",
+]
+build = [
+  "shiv",
+  "click-man",
+]
+dev = [
+  "black",
+  "click-man",
+  "freezegun",
+  "pytest<9.2",  # see the note in the `test` extra
+  "pytest-bdd>=8.1,<9",
+  "requests-mock",
+  "ruff",
+  "shiv",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.dynamic]
+version = {file = "VERSION"}
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+# End-to-end scenarios drive the built binary and need `make build`. Excluded
+# by default so a bare `pytest` stays fast; `make e2e` passes `-m e2e` on the
+# command line, which wins.
+{%- if demo %}
+# Live tests hit the real Nominatim and Overpass services. They are skipped by
+# default too; run them with {{ envvar_prefix }}_LIVE=1 uv run pytest -m live
+addopts = "-m 'not e2e and not live'"
+markers = [
+  "e2e: drives the built binary as a subprocess (needs `make build`)",
+  "live: talks to the real Nominatim and Overpass services",
+]
+{%- else %}
+addopts = "-m 'not e2e'"
+markers = [
+  "e2e: drives the built binary as a subprocess (needs `make build`)",
+]
+{%- endif %}
+
+[tool.black]
+line-length = 88
+target-version = ["py311"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+# British English (see AGENTS.md, "Spelling"). The patterns below are names
+# someone else chose, which keep their own spelling. Each is anchored to the
+# context it appears in, so a `--color=` flag or a `color=` shell variable of
+# our own is still caught.
+[tool.typos.default]
+locale = "en-gb"
+extend-ignore-re = [
+    # Click's keyword argument, after `(`, `,` or a backtick, or indented on
+    # its own line.
+    "(?:[(,`]\\s*|\\n\\s+)color=",
+    # The --no-color alias and the no-color.org site.
+    "(?:--no-color\\b|\\bno-color\\.org\\b)",
+    # The no-color.org environment variable.
+    "\\bNO_COLOR\\b",
+    # The HTTP header, quoted or followed by its colon.
+    "['\"`]Authorization['\"`:]",
+{%- if demo %}
+    # The rejected parser candidate in docs/adr/0001-opening-hours-parser.md is
+    # published as "humanized_opening_hours".
+    "humanized[_-]opening[_-]hours",
+    # Overpass QL spells it "center" (the `out center` statement and the
+    # "center" key in responses), and that is not ours to change.
+    "out center",
+    '"center"',
+{%- endif %}
+]
+{%- if demo %}
+
+[tool.typos.files]
+# Recorded responses from the live services, kept exactly as received.
+extend-exclude = ["tests/fixtures/"]
+{%- endif %}

@@ -1,0 +1,28 @@
+# {{ app_name }}
+
+{{ description }}
+
+Generated from the [fries](https://github.com/mrsixw/fries) Copier template.
+
+## Install
+
+```bash
+curl -sSL https://raw.githubusercontent.com/{{ github_owner }}/{{ binary_name }}/main/install.sh | bash
+```
+
+Then run `{{ binary_name }} --help`. See the [manual](docs/manual/) for the options,
+and [CONTRIBUTING.md](CONTRIBUTING.md) to work on it.
+
+## Development
+
+```bash
+uv sync --extra dev
+make format && make lint && make test
+```
+
+`make bats` runs the shell script tests and `make e2e` runs the end-to-end suite
+against the built binary.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
