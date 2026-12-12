@@ -1,0 +1,16 @@
+{
+  // markdownlint configuration for the template repository's own documents.
+  // The same rules the generated app uses (template/.markdownlint.jsonc.jinja).
+  // https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md
+
+  "default": true,
+
+  // MD013: Line length — disabled; prose lines are not constrained to 80 chars.
+  "MD013": false,
+
+  // MD033: Inline HTML — disabled.
+  "MD033": false,
+
+  // MD041: First line in file should be a top level heading — disabled.
+  "MD041": false
+}

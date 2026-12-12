@@ -1,0 +1,72 @@
+# Usage Guide
+
+## Basic usage
+
+```bash
+{{ binary_name }}                       # same as: {{ binary_name }} greet
+{{ binary_name }} greet --name Alice
+{{ binary_name }} --theme rainbow
+{{ binary_name }} --no-colour
+```
+
+Global options (`--theme`, `--no-colour`, `--config`, …) go before the
+subcommand; they are resolved once and shared with every command.
+
+## Themes
+
+```bash
+{{ binary_name }} --theme default
+{{ binary_name }} --theme dark
+{{ binary_name }} --theme light
+{{ binary_name }} --theme mono       # no colour
+{{ binary_name }} --theme rainbow    # cycling ROYGBIV
+```
+
+## Seasonal colours
+
+Seasonal colours are on by default. They change automatically around holidays:
+
+```bash
+{{ binary_name }}                                  # western calendar (default)
+{{ binary_name }} --seasonal-calendar jewish       # Hanukkah, Passover, etc.
+{{ binary_name }} --no-seasonal-colours            # disable entirely
+```
+
+## Config file
+
+```bash
+{{ binary_name }} config init               # write ~/.config/{{ app_name }}/config.toml
+{{ binary_name }} config show               # print resolved config
+{{ binary_name }} --config my.toml greet    # use a custom config file
+```
+
+## Shell completions
+
+```bash
+eval "$({{ binary_name }} completions bash)"   # bash
+eval "$({{ binary_name }} completions zsh)"    # zsh
+{{ binary_name }} completions fish | source    # fish
+```
+
+`install.sh` installs these permanently and prints the one line your shell
+needs to load them. Dropping the files into place is not enough on its own:
+zsh wants the directory on `fpath` above `compinit`, and bash wants either the
+`bash-completion` package or an explicit `source`. Only fish needs nothing.
+
+## Updating
+
+```bash
+{{ binary_name }} update                       # fetch and install the latest release
+```
+
+Replaces the running executable in place, atomically — an interrupted download
+leaves the working binary untouched. Re-run `install.sh` if you also want a
+refreshed man page.
+
+## Caching
+
+```bash
+{{ binary_name }} --cache                      # enable caching
+{{ binary_name }} --cache --cache-ttl 10m      # cache for 10 minutes
+{{ binary_name }} --no-cache                   # disable caching
+```

@@ -1,0 +1,124 @@
+# Copier configuration for the fries template. The whole repository is the
+# template: this file and the root documentation stay here, and everything a
+# generated app receives lives under template/. See docs/adr/0001-template-layout.md.
+
+_min_copier_version: "9.4.0"
+_subdirectory: template
+_templates_suffix: .jinja
+# CLAUDE.md, GEMINI.md and .github/copilot-instructions.md are symlinks to
+# AGENTS.md. Copier would otherwise follow them and write three copies.
+_preserve_symlinks: true
+
+# Setting _exclude replaces Copier's defaults, so they are restated first. The
+# rest keeps local build and tool output out of a render if someone has run the
+# tools inside template/.
+_exclude:
+  - "copier.yaml"
+  - "copier.yml"
+  - "~*"
+  - "*.py[co]"
+  - "__pycache__"
+  - ".git"
+  - ".DS_Store"
+  - ".svn"
+  - ".venv"
+  - "*.egg-info"
+  - ".pytest_cache"
+  - ".ruff_cache"
+  - "uv.lock"
+
+# VERSION belongs to the app's own release pipeline (git mkver rewrites it), so
+# an update must never put the template's version back.
+_skip_if_exists:
+  - VERSION
+
+app_name:
+  type: str
+  help: Name of the app, used for the distribution name, titles and prose
+  default: fries
+  validator: >-
+    {% if not (app_name | regex_search('^[a-z][a-z0-9]*([_-][a-z0-9]+)*$')) %}
+    Use lower-case letters, digits, hyphens and underscores, starting with a letter.
+    {% endif %}
+
+binary_name:
+  type: str
+  help: Name of the executable, as users type it
+  default: "{{ app_name | replace('_', '-') }}"
+  validator: >-
+    {% if not (binary_name | regex_search('^[a-z][a-z0-9]*(-[a-z0-9]+)*$')) %}
+    Use lower-case letters, digits and single hyphens, starting with a letter.
+    {% endif %}
+
+package_name:
+  type: str
+  help: Python import name, so it must be a valid identifier
+  default: "{{ app_name | replace('-', '_') }}"
+  # Hard and soft keywords, which cannot be import names. The pattern already
+  # rules out a leading underscore (so `__pycache__`, which _exclude would drop,
+  # and `_`) and a leading digit.
+  validator: >-
+    {% set keywords = ['and', 'as', 'assert', 'async', 'await', 'break', 'case', 'class', 'continue', 'def', 'del', 'elif', 'else', 'except', 'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'match', 'nonlocal', 'not', 'or', 'pass', 'raise', 'return', 'try', 'type', 'while', 'with', 'yield'] %}
+    {% if not (package_name | regex_search('^[a-z][a-z0-9_]*$')) %}
+    Use a lower-case Python identifier: a letter, then letters, digits and underscores.
+    {% elif package_name in keywords %}
+    "{{ package_name }}" is a Python keyword and cannot be an import name.
+    {% endif %}
+
+envvar_prefix:
+  type: str
+  help: Prefix of the environment variables the app reads, for example FRIES_NO_COLOUR
+  default: "{{ binary_name | upper | replace('-', '_') }}"
+  validator: >-
+    {% if not (envvar_prefix | regex_search('^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$')) %}
+    Use upper-case letters, digits and single underscores, starting with a letter.
+    {% endif %}
+
+github_owner:
+  type: str
+  help: GitHub user or organisation that owns the repository (the repository is named after the binary)
+  default: mrsixw
+  validator: >-
+    {% if not (github_owner | regex_search('^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$')) %}
+    Use letters, digits and single hyphens, as GitHub does.
+    {% endif %}
+
+copyright_holder:
+  type: str
+  help: Name on the MIT licence
+  default: Steve Williams
+  validator: >-
+    {% if not (copyright_holder | trim) or '"' in copyright_holder or '\\' in copyright_holder or '\n' in copyright_holder %}
+    Give a name on one line, without double quotes or backslashes (it goes into pyproject.toml).
+    {% endif %}
+
+copyright_year:
+  type: str
+  # A fixed default: Copier ships no clock, and the jinja2-time extension that
+  # provides one is not installed alongside it. Bump this when releasing a new
+  # year's template version, or answer with the year you publish in.
+  help: Year on the MIT licence
+  default: "2026"
+  validator: >-
+    {% if not (copyright_year | regex_search('^[0-9]{4}$')) %}
+    Use a four-digit year.
+    {% endif %}
+
+demo:
+  type: bool
+  help: Include the burger and OpenStreetMap demo code, its tests and its ADR?
+  default: true
+
+description:
+  type: str
+  help: One-line description, used in pyproject.toml, the README and AGENTS.md
+  default: >-
+    {% if demo %}Opening times for burger places near a location, from OpenStreetMap.{% else %}A command-line tool.{% endif %}
+  # DESCRIPTION_MAX_LENGTH is 80: it keeps the line in the generated
+  # __init__.py docstring, the README and pyproject.toml within black's limit.
+  validator: >-
+    {% if not (description | trim) or '"' in description or '\\' in description or '\n' in description %}
+    Give one line, without double quotes or backslashes.
+    {% elif description | length > 80 %}
+    Keep the description to 80 characters or fewer.
+    {% endif %}

@@ -1,0 +1,43 @@
+# {{ app_name }}
+
+{{ description }}
+
+Generated from the [fries](https://github.com/mrsixw/fries) Copier template.
+
+## Install
+
+```bash
+curl -sSL https://raw.githubusercontent.com/{{ github_owner }}/{{ binary_name }}/main/install.sh | bash
+```
+
+Then run `{{ binary_name }} --help`. See the [manual](docs/manual/) for the options,
+and [CONTRIBUTING.md](CONTRIBUTING.md) to work on it.
+
+## Getting started
+
+A new app ships without a `uv.lock`, because a lock names the project it locks
+and cannot be generated from the template. Create one and commit it:
+
+```bash
+uv lock
+git add uv.lock && git commit -m "chore: add the lock file"
+```
+
+Without a lock, every CI run and every release build resolves the dependencies
+afresh, so a new release of a dependency can break a build that passed
+yesterday. With one, CI and releases install the versions you tested.
+Re-run `uv lock --upgrade` when you want newer ones.
+
+## Development
+
+```bash
+uv sync --extra dev
+make format && make lint && make test
+```
+
+`make bats` runs the shell script tests and `make e2e` runs the end-to-end suite
+against the built binary.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
