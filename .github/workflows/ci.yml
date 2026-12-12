@@ -142,7 +142,9 @@ jobs:
       # as well, so mrsixw and Steve Williams must be gone too. The exceptions
       # are deliberate and listed here:
       #   - .copier-answers.yml records where the template came from;
-      #   - a link to the fries repository, which is where the template lives;
+      #   - links to the fries repository, where the template lives, and to
+      #     five-clis, where the scaffolding and its issues live (the demo's ADR
+      #     cites them);
       #   - "fries" the food, in the list of items the demo command picks from;
       #   - tests/fixtures, recorded responses kept exactly as received (they
       #     name a real restaurant, "Five Guys Burgers and Fries").
@@ -157,6 +159,7 @@ jobs:
           leftovers="$(printf '%s\n' "$matches" \
             | grep -v -e '^./.copier-answers.yml:' \
                       -e 'github.com/mrsixw/fries' \
+                      -e 'github.com/mrsixw/five-clis' \
                       -e '"shakes", "fries"' || true)"
           if [[ -n "$leftovers" ]]; then
             echo "Leftover names in the render:" >&2
