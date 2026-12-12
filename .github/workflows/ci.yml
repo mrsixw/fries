@@ -1,6 +1,6 @@
 # What this repository ships is a Copier template, so the thing to test is what
-# it renders. Each job renders the template and runs the generated app's own
-# test targets in the result.
+# it renders. Each render job renders the template and runs the generated app's
+# own targets in the result.
 name: CI
 
 on:
@@ -36,11 +36,13 @@ jobs:
       - name: Check spelling
         run: |
           typos_version="$(sed -n 's/^TYPOS_VERSION := //p' template/Makefile.jinja)"
-          uvx --from "typos==${typos_version}" typos README.md AGENTS.md docs copier.yml
+          uvx --from "typos==${typos_version}" typos README.md AGENTS.md docs copier.yml .github
 
   render-defaults:
     name: Render with the default answers
     runs-on: ubuntu-latest
+    env:
+      BINARY_NAME: fries
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -59,6 +61,10 @@ jobs:
       - name: Render
         run: uvx --from "$COPIER" copier copy --defaults --vcs-ref=HEAD "$GITHUB_WORKSPACE" "$RUNNER_TEMP/app"
 
+      - name: Lint
+        working-directory: ${{ runner.temp }}/app
+        run: make lint
+
       - name: Run the unit tests
         working-directory: ${{ runner.temp }}/app
         run: make test
@@ -71,10 +77,30 @@ jobs:
         working-directory: ${{ runner.temp }}/app
         run: make e2e
 
+      - name: Generate the completion scripts and man page
+        working-directory: ${{ runner.temp }}/app
+        run: |
+          make completions
+          make man
+
+      # Click switches into completion mode on _<BINARY>_COMPLETE, binary name
+      # upper-cased with hyphens as underscores. A script without it is empty
+      # or came out of a run that did not complete.
+      - name: Check the completion scripts
+        working-directory: ${{ runner.temp }}/app
+        run: |
+          variable="_$(printf '%s' "$BINARY_NAME" | tr 'a-z-' 'A-Z_')_COMPLETE"
+          for script in "completions/${BINARY_NAME}.bash" "completions/_${BINARY_NAME}" "completions/${BINARY_NAME}.fish"; do
+            test -s "$script"
+            grep -q "$variable" "$script"
+          done
+          test -s "man1/${BINARY_NAME}.1.gz"
+
   # The names are chosen so that none of them tracks another: a variable built
   # from the wrong answer (a completion variable made from the env-var prefix
-  # instead of the binary name, say) fails here. demo=true proves the demo code
-  # has no hard-coded fries in it either.
+  # instead of the binary name, say) fails here. The binary name and the
+  # description are long on purpose, to catch lines that only fit short names.
+  # demo=true proves the demo code has no hard-coded fries in it either.
   render-custom:
     name: Render with other answers (demo=${{ matrix.demo }})
     runs-on: ubuntu-latest
@@ -82,6 +108,8 @@ jobs:
       fail-fast: false
       matrix:
         demo: ["false", "true"]
+    env:
+      BINARY_NAME: the-great-british-chip-shop
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -99,17 +127,20 @@ jobs:
       - name: Render
         run: |
           uvx --from "$COPIER" copier copy --defaults --vcs-ref=HEAD \
-            --data app_name=chips \
-            --data binary_name=chip-shop \
-            --data package_name=chips \
+            --data app_name=fish-and-chips \
+            --data binary_name=the-great-british-chip-shop \
+            --data package_name=chippy \
             --data envvar_prefix=CHIPS \
             --data github_owner=someone-else \
             --data "copyright_holder=A N Other" \
+            --data "description=Fried potatoes, sold hot, in paper, with salt and plenty of vinegar." \
             --data demo=${{ matrix.demo }} \
             "$GITHUB_WORKSPACE" "$RUNNER_TEMP/app"
 
-      # Nothing may still say fries, which would mean a name was hard-coded.
-      # The exceptions are deliberate and listed here:
+      # Nothing may still carry the template's own names, which would mean one
+      # was hard-coded. This render overrides the owner and the copyright holder
+      # as well, so mrsixw and Steve Williams must be gone too. The exceptions
+      # are deliberate and listed here:
       #   - .copier-answers.yml records where the template came from;
       #   - a link to the fries repository, which is where the template lives;
       #   - "fries" the food, in the list of items the demo command picks from;
@@ -118,7 +149,7 @@ jobs:
       - name: Check for leftover names
         working-directory: ${{ runner.temp }}/app
         run: |
-          matches="$(grep -rniI fries . \
+          matches="$(grep -rniIE 'fries|mrsixw|steve williams' . \
             --exclude-dir=.git --exclude-dir=.venv --exclude-dir=dist \
             --exclude-dir=.ruff_cache --exclude-dir=.pytest_cache \
             --exclude-dir=fixtures \
@@ -133,6 +164,10 @@ jobs:
             exit 1
           fi
 
+      - name: Lint
+        working-directory: ${{ runner.temp }}/app
+        run: make lint
+
       - name: Run the unit tests
         working-directory: ${{ runner.temp }}/app
         run: make test
@@ -144,6 +179,22 @@ jobs:
       - name: Run the end-to-end suite
         working-directory: ${{ runner.temp }}/app
         run: make e2e
+
+      - name: Generate the completion scripts and man page
+        working-directory: ${{ runner.temp }}/app
+        run: |
+          make completions
+          make man
+
+      - name: Check the completion scripts
+        working-directory: ${{ runner.temp }}/app
+        run: |
+          variable="_$(printf '%s' "$BINARY_NAME" | tr 'a-z-' 'A-Z_')_COMPLETE"
+          for script in "completions/${BINARY_NAME}.bash" "completions/_${BINARY_NAME}" "completions/${BINARY_NAME}.fish"; do
+            test -s "$script"
+            grep -q "$variable" "$script"
+          done
+          test -s "man1/${BINARY_NAME}.1.gz"
 
   validators:
     name: Reject invalid answers
@@ -161,11 +212,41 @@ jobs:
       - name: Render with bad answers
         run: |
           failures=0
-          for answer in app_name=Chips package_name=my-pkg package_name=1pkg envvar_prefix=chips binary_name=My_App github_owner=-bad copyright_year=26; do
+          bad_answers=(
+            app_name=Chips
+            package_name=my-pkg
+            package_name=1pkg
+            package_name=_private
+            package_name=__pycache__
+            package_name=class
+            package_name=match
+            envvar_prefix=chips
+            binary_name=My_App
+            github_owner=-bad
+            copyright_year=26
+            'copyright_holder=A "Quoted" Name'
+            'copyright_holder=Back\slash'
+            'description=Has "quotes" in it'
+            'description=This description is far too long, going on and on well past the eighty characters allowed'
+          )
+          for answer in "${bad_answers[@]}"; do
             if uvx --from "$COPIER" copier copy --defaults --vcs-ref=HEAD --data "$answer" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/bad" >/dev/null 2>&1; then
               echo "Accepted an invalid answer: $answer" >&2
+              failures=$((failures + 1))
+            fi
+            if [[ -e "$RUNNER_TEMP/bad" ]]; then
+              echo "Wrote files for an invalid answer: $answer" >&2
               failures=$((failures + 1))
             fi
             rm -rf "$RUNNER_TEMP/bad"
           done
           exit "$failures"
+
+      # An underscore in app_name must still render with every other answer
+      # left at its default: binary_name takes a hyphen, package_name keeps it.
+      - name: Render with app_name=my_app
+        run: |
+          uvx --from "$COPIER" copier copy --defaults --vcs-ref=HEAD --data app_name=my_app "$GITHUB_WORKSPACE" "$RUNNER_TEMP/good"
+          grep -q 'binary_name: my-app' "$RUNNER_TEMP/good/.copier-answers.yml"
+          grep -q 'package_name: my_app' "$RUNNER_TEMP/good/.copier-answers.yml"
+          grep -q 'envvar_prefix: MY_APP' "$RUNNER_TEMP/good/.copier-answers.yml"
