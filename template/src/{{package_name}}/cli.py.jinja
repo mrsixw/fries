@@ -485,7 +485,8 @@ _SHELL_CHOICES = [shell.value for shell in Shell]
 def completions(shell: str):
     """Print the shell completion script for SHELL.
 
-    Eval it in your shell config, e.g. ``eval "$({{ binary_name }} completions bash)"``.
+    Eval it in your shell config, for example
+    ``eval "$({{ binary_name }} completions bash)"``.
     """
     from click.shell_completion import get_completion_class
 
@@ -503,10 +504,10 @@ def completions(shell: str):
 
 
 def _current_executable_path() -> str:
-    """Resolve the absolute path of the running {{ binary_name }} executable.
+    """Resolve the absolute path of the running executable.
 
     ``sys.argv[0]`` is what the user actually invoked, so prefer it whenever it
-    names a real file: ``./{{ binary_name }} update`` must update *that* copy, not a
+    names a real file: ``./<binary> update`` must update *that* copy, not a
     different one that happens to sit earlier on PATH. Fall back to a PATH
     lookup for the usual case, where argv[0] is the bare console-script name.
 
@@ -523,7 +524,7 @@ def _current_executable_path() -> str:
 @main.command()
 @click.pass_context
 def update(ctx: click.Context):
-    """Download and install the latest {{ binary_name }} release over this executable."""
+    """Download and install the latest release over this executable."""
     # Settings does not exist here (config-free), so use the flag/env decision.
     # None keeps Click's usual tty detection; False strips the escapes.
     colour = None if ctx.meta.get(_COLOUR_META_KEY, True) else False
@@ -547,7 +548,7 @@ def update(ctx: click.Context):
         return
 
     click.echo(
-        click.style(f"✅ {{ binary_name }} has been updated to v{detail}.", fg="green"),
+        click.style(f"✅ {BINARY_NAME} has been updated to v{detail}.", fg="green"),
         err=True,
         color=colour,
     )

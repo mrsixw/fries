@@ -218,7 +218,8 @@ def test_misplaced_settings_names_options_inside_any_table():
 
 
 def test_a_second_update_adds_below_the_first_one(tmp_path):
-    first = "# --- Added by config update ({{ binary_name }} v1.0.0) on 2026-11-26 ---\n"
+    origin = "{{ binary_name }} v1.0.0"
+    first = f"# --- Added by config update ({origin}) on 2026-11-26 ---\n"
     content = f'theme = "dark"\n\n{first}\n# cache = false\n\n{TABLE}'
     updated = _update(tmp_path, content)
     assert updated.index(first) < updated.index("# cache = false")

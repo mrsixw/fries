@@ -8,6 +8,7 @@ from {{ package_name }} import cli as cli_mod
 from {{ package_name }} import ui as ui_mod
 from {{ package_name }}.cli import main
 from {{ package_name }}.constants import (
+    BINARY_NAME,
     COMPLETION_VARIABLE,
     DEFAULT_CACHE_TTL,
     NO_COLOUR_ENVVAR,
@@ -204,7 +205,9 @@ def _stub_update(monkeypatch, status, current="1.0.0", detail="2.0.0"):
     monkeypatch.setattr(
         cli_mod, "perform_update", lambda _path: (status, current, detail)
     )
-    monkeypatch.setattr(cli_mod, "_current_executable_path", lambda: "/tmp/{{ binary_name }}")
+    monkeypatch.setattr(
+        cli_mod, "_current_executable_path", lambda: f"/tmp/{BINARY_NAME}"
+    )
 
 
 def test_update_reports_success(monkeypatch):

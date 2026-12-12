@@ -8,6 +8,7 @@ from freezegun import freeze_time
 
 from {{ package_name }} import updater as upd
 from {{ package_name }}.constants import (
+    BINARY_NAME,
     DOWNLOAD_CHUNK_SIZE,
     DOWNLOAD_TIMEOUT_SECONDS,
     EXECUTABLE_MODE,
@@ -98,8 +99,8 @@ def test_get_latest_version_expired_cache_fetches_api(tmp_path, monkeypatch):
 
 @pytest.fixture
 def installed_exe(tmp_path):
-    """A stand-in for the installed {{ binary_name }} binary."""
-    exe = tmp_path / "bin" / "{{ binary_name }}"
+    """A stand-in for the installed binary."""
+    exe = tmp_path / "bin" / BINARY_NAME
     exe.parent.mkdir(parents=True)
     exe.write_bytes(b"old binary")
     exe.chmod(0o755)
@@ -127,7 +128,7 @@ def test_perform_update_leaves_no_temp_file_behind(installed_exe, monkeypatch):
     with req_mock.Mocker() as m:
         m.get(upd.RELEASE_ASSET_URL, content=b"new binary")
         upd.perform_update(installed_exe)
-    assert [f.name for f in installed_exe.parent.iterdir()] == ["{{ binary_name }}"]
+    assert [f.name for f in installed_exe.parent.iterdir()] == [BINARY_NAME]
 
 
 def test_perform_update_already_current(installed_exe, monkeypatch):
@@ -158,7 +159,7 @@ def test_perform_update_download_failure_leaves_binary_untouched(
     assert status is UpdateStatus.ERROR
     assert "boom" in detail
     assert installed_exe.read_bytes() == b"old binary"
-    assert [f.name for f in installed_exe.parent.iterdir()] == ["{{ binary_name }}"]
+    assert [f.name for f in installed_exe.parent.iterdir()] == [BINARY_NAME]
 
 
 def test_perform_update_http_error_leaves_binary_untouched(installed_exe, monkeypatch):
@@ -218,7 +219,7 @@ def test_perform_update_cleans_up_after_a_keyboard_interrupt(
             upd.perform_update(installed_exe)
 
     assert installed_exe.read_bytes() == b"old binary"
-    assert [f.name for f in installed_exe.parent.iterdir()] == ["{{ binary_name }}"]
+    assert [f.name for f in installed_exe.parent.iterdir()] == [BINARY_NAME]
 
 
 def test_get_release_summary_keeps_at_most_the_bullet_cap():
